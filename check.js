@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import fs from "node:fs";
-import { PICTURES, frameOrigin, newGame, makeGame, moveGroup, moveMany, rotateGroup, toTray, trySnap } from "./shared.js";
+import { PICTURES, importState, frameOrigin, newGame, makeGame, moveGroup, moveMany, rotateGroup, toTray, trySnap } from "./shared.js";
 
 // 2 mảnh nằm ngang, mỗi mảnh rộng 100. (x, y) là tâm mảnh.
 const game = (a) => {
@@ -85,6 +85,21 @@ for (const [id] of PICTURES) for (const f of [`img/${id}.jpg`, `img/${id}-s.jpg`
 { // ảnh tải lên: dùng tên người chơi đặt, giữ id ảnh
   const u = newGame(12, undefined, { id: "u-0123456789ab", title: "Mèo nhà mình" });
   assert.ok(u.up === "u-0123456789ab" && u.title === "Mèo nhà mình", "phòng dùng ảnh tải lên");
+}
+
+assert.ok(Math.abs(newGame(12).t0 - Date.now()) < 1000, "ván mới ghi lúc bắt đầu");
+
+{ // xuất rồi nhập lại thì giữ nguyên ván; file sai hoặc bị sửa thì bị từ chối
+  const g = newGame(12, 3); toTray(g, g.pieces[0].g); g.stats = { Lan: 2 };
+  const back = importState(JSON.parse(JSON.stringify({ ...g, evil: "x".repeat(10) })));
+  assert.deepEqual(back.pieces, g.pieces, "nhập lại đúng từng mảnh");
+  assert.ok(back.title === g.title && back.stats.Lan === 2 && !("evil" in back), "giữ tên tranh, số liệu; bỏ trường lạ");
+  const bad = (f, why) => assert.throws(() => importState(f(JSON.parse(JSON.stringify(g)))), why);
+  bad((o) => ({ ...o, v: 1 }), "sai phiên bản");
+  bad((o) => (o.pieces.pop(), o), "thiếu mảnh");
+  bad((o) => ((o.pieces[3].x = "1e9"), o), "toạ độ không phải số");
+  bad((o) => ((o.pieces[3].g = 99), o), "nhóm ngoài phạm vi");
+  bad(() => null, "file rỗng");
 }
 
 const big = newGame(1000);

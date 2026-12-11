@@ -150,10 +150,36 @@ export function makeGame(cols, rows, unit, pic = 0, up) {
     ...(up ? { up: up.id, title: up.title } : { title: PICTURES[pic][1] }),
     pieces,
     done: false,
+    t0: Date.now(), // lúc tạo ván, để tính thời gian ghép
   };
 }
 
 const isDone = (s) => s.pieces.every((p) => p.g === s.pieces[0].g && p.a === 0);
+
+// Nhập file tiến trình: dựng lại ván chỉ từ các trường đã kiểm tra, trường lạ trong file bị bỏ. Sai thì ném lỗi tiếng Việt.
+export function importState(o) {
+  const num = Number.isFinite, int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  if (!(o?.v === VERSION && int(o.cols, 2, 200) && int(o.rows, 2, 200) && Array.isArray(o.pieces) &&
+      o.pieces.length === o.cols * o.rows && ["W", "H", "w", "h", "BW", "BH"].every((k) => num(o[k]) && o[k] > 0)))
+    throw new Error("File không phải tiến trình của phiên bản game này.");
+  const n = o.pieces.length;
+  const pieces = o.pieces.map((p, i) => {
+    if (!(p?.c === i % o.cols && p.r === Math.floor(i / o.cols) && num(p.x) && num(p.y) && int(p.a, 0, 3) &&
+        int(p.g, 0, n - 1) && Array.isArray(p.t) && p.t.length === 4 && p.t.every((v) => int(v, -1, 1))))
+      throw new Error(`Mảnh số ${i} trong file bị sai.`);
+    return { c: p.c, r: p.r, g: p.g, x: p.x, y: p.y, a: p.a, t: p.t, ...(int(p.k, 1, 1e9) && { k: p.k }) };
+  });
+  const pic = int(o.pic, 0, PICTURES.length - 1) ? o.pic : 0, up = UP_RE.test(o.up) ? o.up : undefined;
+  const stats = Object.fromEntries(Object.entries(o.stats && typeof o.stats === "object" ? o.stats : {})
+    .filter(([, c]) => int(c, 1, 1e6)).slice(0, 50).map(([k, c]) => [String(k).slice(0, 20), c]));
+  const s = {
+    v: VERSION, cols: o.cols, rows: o.rows, W: o.W, H: o.H, w: o.w, h: o.h, BW: o.BW, BH: o.BH, pic, ...(up && { up }),
+    title: String(o.title || PICTURES[pic][1]).slice(0, 60), pieces, n: int(o.n, 2, 1e5) ? o.n : n,
+    t0: num(o.t0) ? o.t0 : Date.now(), ...(num(o.tEnd) && { tEnd: o.tEnd }), stats, trayN: int(o.trayN, 0, 1e9) ? o.trayN : 0,
+  };
+  s.done = isDone(s);
+  return s;
+}
 
 // Đặt tâm mảnh ids[0] tại (x, y); nhóm của nó và nhóm của mọi mảnh trong ids dời theo cùng một đoạn.
 export function moveMany(s, ids, x, y) {

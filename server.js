@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { WebSocketServer } from "ws";
-import { SIZES, UP_RE, VERSION, groupList, newGame, moveMany, rotateGroup, toTray, trySnap } from "./shared.js";
+import { SIZES, UP_RE, VERSION, groupList, importState, newGame, moveMany, rotateGroup, toTray, trySnap } from "./shared.js";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SAVE = path.join(DIR, "rooms");
@@ -16,8 +16,8 @@ fs.mkdirSync(IMG, { recursive: true });
 // --- GitHub: ảnh tải lên được đẩy vào repo này (đặt trong .env, xem .env.example) ---
 const GH = {
   token: process.env.GITHUB_TOKEN,
-  repo: /^[\w.-]+\/[\w.-]+$/.test(process.env.GITHUB_REPO || "") ? process.env.GITHUB_REPO : null,
-  branch: /^[\w./-]+$/.test(process.env.GITHUB_BRANCH || "") ? process.env.GITHUB_BRANCH : "main",
+  repo: process.env.GITHUB_REPO, // chủ server tự đặt trong .env, không phải dữ liệu người chơi
+  branch: process.env.GITHUB_BRANCH || "main",
 };
 // Đẩy một file vào img/ của repo qua GitHub Contents API. 422 = file đã có (cùng nội dung vì tên là hash).
 async function pushToGitHub(name, buf) {
@@ -35,14 +35,10 @@ async function pushToGitHub(name, buf) {
 const uploads = new Map(); // ip -> thời điểm các lần tải gần đây
 const json = (res, code, body) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body));
 const isJpeg = (b) => b.length > 500 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
-function readBody(req, max) {
-  return new Promise((ok, fail) => {
-    const chunks = [];
-    let size = 0;
-    req.on("data", (c) => { size += c.length; if (size > max) { req.destroy(); fail(new Error("too big")); } else chunks.push(c); });
-    req.on("end", () => ok(Buffer.concat(chunks)));
-    req.on("error", fail);
-  });
+async function readJson(req, max) {
+  let size = 0, chunks = [];
+  for await (const c of req) { if ((size += c.length) > max) { req.destroy(); throw new Error("too big"); } chunks.push(c); }
+  return JSON.parse(Buffer.concat(chunks));
 }
 async function upload(req, res) {
   const ip = req.socket.remoteAddress, now = Date.now();
@@ -50,7 +46,7 @@ async function upload(req, res) {
   if (hits.length >= 20) return json(res, 429, { error: "Bạn tải lên nhiều quá, thử lại sau một lúc." }); // ponytail: giới hạn theo IP trong RAM
   uploads.set(ip, [...hits, now]);
   let body;
-  try { body = JSON.parse(await readBody(req, 12e6)); } catch { return json(res, 413, { error: "Ảnh quá lớn hoặc không đọc được." }); }
+  try { body = await readJson(req, 12e6); } catch { return json(res, 413, { error: "Ảnh quá lớn hoặc không đọc được." }); }
   const full = Buffer.from(String(body.full || ""), "base64"), thumb = Buffer.from(String(body.thumb || ""), "base64");
   if (!isJpeg(full) || !isJpeg(thumb) || thumb.length > 400e3) return json(res, 400, { error: "Ảnh không hợp lệ." });
   const id = "u-" + createHash("sha256").update(full).digest("hex").slice(0, 12);
@@ -66,6 +62,9 @@ const FILES = { "/": ["index.html", "text/html"], "/shared.js": ["shared.js", "t
 const server = http.createServer((req, res) => {
   const p = new URL(req.url, "http://x").pathname;
   if (p === "/upload" && req.method === "POST") return upload(req, res);
+  const io = p.match(/^\/(export|import)\/([a-z0-9-]{1,32})$/i); // mã phòng cũng là tên file, như lúc join
+  if (io?.[1] === "export" && req.method === "GET") return exportRoom(io[2], res);
+  if (io?.[1] === "import" && req.method === "POST") return importRoom(io[2], req, res);
   if (/^\/img\/(\d+|u-[0-9a-f]{12})(-s)?\.jpg$/.test(p)) { // ảnh: tên file chỉ gồm số/hash nên không thoát ra ngoài img/
     const file = path.join(DIR, p);
     return fs.stat(file, (err) => {
@@ -89,26 +88,60 @@ function getRoom(id, n, pic, up) {
   let room = rooms.get(id);
   if (!room) {
     const file = path.join(SAVE, id + ".json");
-    let state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+    let state = null;
+    try { state = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) {
+      if (e.code !== "ENOENT") { // file hỏng: cất sang .bad để còn cứu, phòng chơi lại từ đầu thay vì làm sập server
+        console.error(`Phòng ${id}: file lưu hỏng (${e.message}), đã đổi tên thành ${id}.json.bad`);
+        fs.renameSync(file, file + ".bad");
+      }
+    }
     if (state?.v !== VERSION) state = newGame(n, pic, up); // phòng mới, hoặc file lưu từ bản cũ
-    room = { id, state, clients: new Set(), locks: new Map(), dirty: true };
+    room = { id, state, clients: new Set(), locks: new Map(), dirty: true, chat: [] }; // ponytail: chat chỉ giữ trong RAM, phòng trống là mất
     rooms.set(id, room);
   }
   return room;
 }
 function persist(room) {
   if (!room.dirty) return;
-  fs.writeFileSync(path.join(SAVE, room.id + ".json"), JSON.stringify(room.state));
-  room.dirty = false;
+  const file = path.join(SAVE, room.id + ".json");
+  try {
+    fs.writeFileSync(file + ".tmp", JSON.stringify(room.state));
+    fs.renameSync(file + ".tmp", file); // đổi tên là nguyên tử: file lưu luôn là bản cũ đầy đủ hoặc bản mới đầy đủ
+    room.dirty = false;
+  } catch (e) { console.error(`Phòng ${room.id}: không lưu được (${e.message}), sẽ thử lại`); } // vd đầy ổ đĩa: không làm sập server
 }
 setInterval(() => rooms.forEach(persist), 5000);
+
+// --- xuất / nhập file tiến trình ---
+function exportRoom(id, res) {
+  let state = rooms.get(id)?.state; // đang chơi thì lấy bản trong RAM (mới hơn file)
+  try { state ??= JSON.parse(fs.readFileSync(path.join(SAVE, id + ".json"), "utf8")); } catch { return res.writeHead(404).end(); }
+  res.writeHead(200, { "content-type": "application/json", "content-disposition": `attachment; filename="xep-hinh-${id}.json"` });
+  res.end(JSON.stringify(state));
+}
+async function importRoom(id, req, res) {
+  let state;
+  try { state = importState(await readJson(req, 2e6)); } // 1000 mảnh ~90KB, 2MB là dư
+  catch (e) { return json(res, 400, { error: e.message === "too big" || e instanceof SyntaxError ? "File không đọc được hoặc quá lớn." : e.message }); }
+  const room = getRoom(id, state.n);
+  room.state = state;
+  room.locks.clear();
+  room.dirty = true;
+  persist(room);
+  broadcast(room, { type: "state", state, locks: [] }); // mọi người trong phòng thấy ngay ván vừa nhập
+  if (!room.clients.size) rooms.delete(id);
+  json(res, 200, { ok: true, pieces: state.pieces.length });
+}
 
 const send = (ws, m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
 const broadcast = (room, m, except) => { for (const c of room.clients) if (c !== except) send(c, m); };
 const finite = (...v) => v.every(Number.isFinite);
 // Chỉ gửi các mảnh của nhóm vừa thả (đã gồm các nhóm vừa ghép vào), không gửi cả bàn.
-const dropMsg = (room, g, id, snapped = false) =>
-  ({ type: "drop", g, id, snapped, pieces: groupList(room.state, g), done: room.state.done });
+const dropMsg = (room, g, id, snapped = false) => {
+  const s = room.state;
+  return { type: "drop", g, id, snapped, pieces: groupList(s, g), done: s.done,
+    ...(s.done && { fin: { t0: s.t0, tEnd: s.tEnd, stats: s.stats } }) }; // ghép xong: gửi kèm số liệu cho bảng hoàn thành
+};
 
 // --- WebSocket ---
 const wss = new WebSocketServer({ server, maxPayload: 32 * 1024 }); // đủ cho danh sách chọn cả 1000 mảnh
@@ -130,7 +163,7 @@ wss.on("connection", (ws) => {
       room.clients.add(ws);
       send(ws, {
         type: "state", you: ws.id, state: room.state, locks: [...room.locks],
-        players: [...room.clients].map((c) => ({ id: c.id, name: c.name })),
+        players: [...room.clients].map((c) => ({ id: c.id, name: c.name })), chat: room.chat,
       });
       return broadcast(room, { type: "join", id: ws.id, name: ws.name }, ws);
     }
@@ -142,6 +175,21 @@ wss.on("connection", (ws) => {
     if (m.type === "cursor") {
       if (finite(m.x, m.y)) broadcast(room, { type: "cursor", by: ws.id, x: m.x, y: m.y }, ws);
       return;
+    }
+    if (m.type === "say") { // chat ngay con trỏ: chữ đang gõ, không lưu lại
+      const now = Date.now();
+      if (now - (ws.sayAt || 0) < 40) return; // trình duyệt đã gửi ~10 lần/giây, chặn ai gửi dồn dập
+      ws.sayAt = now;
+      return broadcast(room, { type: "say", by: ws.id, text: String(m.text || "").replace(/[\u0000-\u001f]/g, " ").slice(0, 120) }, ws);
+    }
+    if (m.type === "chat") {
+      const text = String(m.text || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 300), now = Date.now();
+      ws.chatAt = (ws.chatAt || []).filter((t) => now - t < 5000);
+      if (!text || ws.chatAt.length >= 5) return; // tối đa 5 tin / 5 giây mỗi người
+      ws.chatAt.push(now);
+      const c = { by: ws.id, name: ws.name, text, t: now };
+      room.chat = [...room.chat.slice(-29), c]; // người vào sau thấy 30 tin gần nhất
+      return broadcast(room, { type: "chat", ...c });
     }
     if (m.type === "start") return broadcast(room, { type: "start", by: ws.id }); // đếm ngược cùng lúc cho cả phòng
     if (m.type === "rename") {
@@ -190,6 +238,8 @@ wss.on("connection", (ws) => {
         const first = s.pieces.findIndex((p) => p.g === g);
         const inTray = m.tray === true && first >= 0 && toTray(s, g); // thả lên khay: mảnh lẻ vào khay, nhóm thì thả bình thường
         const snapped = !inTray && first >= 0 && trySnap(s, g, others);
+        if (snapped) (s.stats ??= {})[ws.name] = (s.stats[ws.name] || 0) + 1; // đếm theo tên vì id đổi mỗi lần vào lại
+        if (s.done) s.tEnd ??= Date.now();
         broadcast(room, dropMsg(room, g, first >= 0 ? first : ids[0], snapped));
       }
     }
