@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import fs from "node:fs";
-import { PICTURES, importState, frameOrigin, newGame, makeGame, moveGroup, moveMany, rotateGroup, toTray, trySnap } from "./shared.js";
+import { PICTURES, importState, frameOrigin, newGame, makeGame, moveMany, rotateGroup, toTray, trySnap } from "./shared.ts";
 
 // 2 mảnh nằm ngang, mỗi mảnh rộng 100. (x, y) là tâm mảnh.
 const game = (a) => {
@@ -12,15 +12,15 @@ const game = (a) => {
 
 const s = game(0);
 const [a, b] = s.pieces;
-moveGroup(s, 0, 100, 100);
-moveGroup(s, 1, 205, 103); // b lệch 5px, 3px so với vị trí khớp
+moveMany(s, [0], 100, 100);
+moveMany(s, [1], 205, 103); // b lệch 5px, 3px so với vị trí khớp
 
 assert(!trySnap(s, b.g, new Set([a.g])), "không được ghép vào nhóm đang bị người khác cầm");
 assert(trySnap(s, b.g), "phải ghép khi đủ gần");
 assert.equal(a.g, b.g);
 assert.deepEqual([b.x, b.y], [200, 100], "phải hút về đúng vị trí");
 
-moveGroup(s, 0, 300, 300);
+moveMany(s, [0], 300, 300);
 assert.deepEqual([b.x, b.y], [400, 300], "cả nhóm di chuyển cùng nhau");
 
 rotateGroup(s, 0);
@@ -32,23 +32,23 @@ assert(s.done, "ghép hết, đúng hướng thì done");
 
 const [fx, fy] = frameOrigin(s); // khung chỉ là mốc: đặt đúng ô trong khung cũng không hút
 const f = game(0);
-moveGroup(f, 0, fx + 53, fy + 46);
+moveMany(f, [0], fx + 53, fy + 46);
 assert(!trySnap(f, 0), "không hút vào khung");
 
 const t = game(0);
-moveGroup(t, 0, 100, 100);
-moveGroup(t, 1, 500, 500);
+moveMany(t, [0], 100, 100);
+moveMany(t, [1], 500, 500);
 assert(!trySnap(t, t.pieces[1].g), "ở xa thì không ghép");
 
 const u = game(1); // cả hai cùng xoay 90°: b phải nằm DƯỚI a
-moveGroup(u, 0, 300, 300);
-moveGroup(u, 1, 304, 398);
+moveMany(u, [0], 300, 300);
+moveMany(u, [1], 304, 398);
 assert(trySnap(u, u.pieces[1].g), "cùng xoay thì ghép theo hướng đã xoay");
 
 const v = game(0);
 v.pieces[1].a = 1;
-moveGroup(v, 0, 100, 100);
-moveGroup(v, 1, 200, 100);
+moveMany(v, [0], 100, 100);
+moveMany(v, [1], 200, 100);
 assert(!trySnap(v, v.pieces[1].g), "khác hướng thì không ghép");
 
 const mm = makeGame(3, 1, 100); // kéo nhiều nhóm: nhóm 0 và nhóm 2 đi cùng, nhóm 1 đứng yên
@@ -60,16 +60,16 @@ assert.deepEqual(mm.pieces.map((p) => [p.x, p.y]), [[150, 130], [400, 100], [750
 { // khay: chỉ nhận mảnh lẻ, mảnh trong khay không hút, kéo ra thì rời khay
   const t = game(0);
   assert.ok(toTray(t, t.pieces[1].g) && t.pieces[1].k, "mảnh lẻ vào khay");
-  moveGroup(t, 0, t.pieces[1].x - t.w + 5, t.pieces[1].y);
+  moveMany(t, [0], t.pieces[1].x - t.w + 5, t.pieces[1].y);
   assert.ok(!trySnap(t, t.pieces[0].g), "không hút vào mảnh trong khay");
-  moveGroup(t, 1, t.pieces[1].x, t.pieces[1].y);
+  moveMany(t, [1], t.pieces[1].x, t.pieces[1].y);
   assert.ok(!t.pieces[1].k && trySnap(t, t.pieces[0].g), "ra khỏi khay thì hút lại");
   assert.ok(!toTray(t, t.pieces[0].g), "nhóm 2 mảnh không vào khay");
 }
 
 { // kéo đi xa tuỳ ý, không bị chặn
   const f = makeGame(2, 1, 100);
-  moveGroup(f, 0, -1e6, 2e6);
+  moveMany(f, [0], -1e6, 2e6);
   assert.deepEqual([f.pieces[0].x, f.pieces[0].y], [-1e6, 2e6], "không giới hạn");
 }
 

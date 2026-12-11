@@ -1,0 +1,17 @@
+{
+  // Chỉ kiểm tra kiểu (npm run check), không sinh file: Node chạy thẳng .ts, server xoá kiểu khi gửi cho trình duyệt.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"],
+    // ponytail: strict tắt vì code cũ còn ~330 chỗ chưa khai kiểu; bật lại khi sửa dần từng file (npx tsc --strict để xem)
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["*.ts", "js/*.ts"]
+}
