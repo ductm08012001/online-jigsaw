@@ -1,0 +1,12 @@
+{
+  "name": "jigsaw-multiplayer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "check": "node check.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  }
+}

@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xếp hình cùng nhau</title>
+<style>
+  :root { --ink: #2b2f33; --muted: #6b7178; --accent: #2f6f4f; --panel: #fff; --hover: #f1f3f5; --on: #e3efe8; --track: #d5d9dd; --tray: rgba(255,255,255,.88);
+    --bg0: #fbfbfc; --bg1: #dcdfe3; --frame: #f3f4f5; --frame-line: #c3c8ce; --shadow: 0 2px 10px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06); color-scheme: light; }
+  :root { --on-accent: #fff; }
+  :root.dark { --on-accent: #0f2a1b; }
+  :root.dark { --ink: #e6e8eb; --muted: #9aa1a9; --accent: #6fcf97; --panel: #23272c; --hover: #30353b; --on: #1f3a2c; --track: #30353b; --tray: rgba(35,39,44,.9);
+    --bg0: #2a2e33; --bg1: #141619; --frame: #1d2024; --frame-line: #3a4047; --shadow: 0 2px 12px rgba(0,0,0,.45); color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: var(--bg1); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  canvas#board { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* thanh tiến độ trên cùng */
+  #bar { position: fixed; inset: 0 0 auto 0; height: 4px; background: var(--track); }
+  #bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+
+  /* góc trên phải */
+  #top { position: fixed; top: 18px; right: 18px; display: flex; gap: 10px; align-items: center; }
+  .pill { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--panel); box-shadow: var(--shadow); white-space: nowrap; }
+  .pill.sq { width: 52px; padding: 0; justify-content: center; border-radius: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #3cb371; }
+  #roomPill { color: var(--muted); }
+  #meName { border: 0; outline: 0; padding: 2px 4px; border-radius: 6px; background: none; font: inherit; font-weight: 700; color: inherit; cursor: text; }
+  #meName:focus { background: var(--hover); }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }
+
+  /* menu */
+  #menu { position: fixed; top: 72px; right: 18px; width: 260px; padding: 14px; border-radius: 14px; background: var(--panel); box-shadow: 0 8px 30px rgba(0,0,0,.15); }
+  #menu .row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  #menu button.item { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 8px; }
+  #menu button.item:hover { background: var(--hover); }
+  #menu .sub { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  #menu .help { margin: 0; font-size: 13px; color: var(--muted); }
+  .sizes { display: flex; gap: 6px; }
+  .sizes button { flex: 1; padding: 6px 0; border-radius: 8px; background: var(--hover); font-weight: 600; }
+  .sizes button:hover { background: var(--on); color: var(--accent); }
+  #plist div { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  #plist .avatar { width: 22px; height: 22px; font-size: 11px; }
+
+  /* ảnh mẫu phóng to ở giữa màn hình (bay ra từ hộp trên bàn) */
+  #shade { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(20,22,25,.45); backdrop-filter: blur(2px); }
+  #card { width: min(70vw, 680px); margin: 0; padding: 12px 12px 10px; background: #fff; border-radius: 4px; cursor: zoom-in;
+    user-select: none; -webkit-user-select: none; transform-origin: 0 0;
+    box-shadow: 1px 1px 0 #e8e3d9, 2px 2px 0 #e0d9cc, 3px 3px 0 #d8d0c1, 4px 4px 0 #d0c7b6, 5px 5px 0 #c8beab,
+                6px 6px 0 #c0b5a1, 7px 7px 0 #b8ad97, 8px 8px 0 #b0a48d, 9px 9px 0 #a89b83, 22px 28px 44px rgba(0,0,0,.4); }
+  #card img { display: block; width: 100%; border: 1px solid #ddd; pointer-events: none; -webkit-user-drag: none; }
+  #card figcaption { margin-top: 6px; font: italic 13px Georgia, serif; text-align: center; color: var(--muted); }
+  #card .hint { margin-top: 2px; font-size: 12px; text-align: center; color: var(--muted); }
+
+  /* trình xem ảnh */
+  #preview { position: fixed; inset: 0; z-index: 20; background: rgba(14,15,17,.94); overflow: hidden; touch-action: none; cursor: grab; }
+  #preview.panning { cursor: grabbing; }
+  #pvImg { position: absolute; left: 50%; top: 50%; max-width: 92vw; max-height: 82vh; transform-origin: center;
+    user-select: none; -webkit-user-drag: none; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #pvBar { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+    padding: 6px; border-radius: 12px; background: rgba(255,255,255,.14); color: #fff; backdrop-filter: blur(6px); }
+  #pvBar button { min-width: 40px; height: 36px; padding: 0 10px; border-radius: 8px; font-weight: 600; }
+  #pvBar button:hover { background: rgba(255,255,255,.15); }
+  #pvPct { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+  #pvClose { position: absolute; top: 18px; right: 18px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.14); color: #fff; font-size: 18px; }
+
+  /* thanh công cụ dưới phải */
+  #tools { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 2px; padding: 8px; border-radius: 16px; background: var(--panel); box-shadow: var(--shadow); }
+  #tools button { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 64px; padding: 8px 6px 6px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  #tools button:hover { background: var(--hover); }
+  #tools button[aria-pressed="true"] { background: var(--on); color: var(--accent); }
+  @media (max-width: 600px) { #tools button { min-width: 48px; font-size: 11px; } #roomPill .label { display: none; } }
+
+  #tray { position: fixed; left: 18px; right: 18px; bottom: 100px; max-height: 190px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px; padding: 10px; border-radius: 16px; background: var(--tray); backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+  #tray[hidden] { display: none; }
+  #tray:empty::before { content: "Kéo mảnh lẻ vào đây để cất bớt khỏi bàn"; color: var(--muted); font-size: 14px; padding: 18px; margin: auto; }
+  #tray canvas { width: 64px; height: 64px; flex: none; cursor: grab; touch-action: none; }
+  #tray.over { outline: 3px dashed var(--accent); outline-offset: -3px; }
+  #tools b { position: absolute; margin: -6px 0 0 30px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; }
+  #tools b:empty { display: none; }
+  #loupe { position: fixed; left: 0; top: 0; width: 180px; height: 180px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 6px 24px rgba(0,0,0,.3); pointer-events: none; }
+  #net { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: #b3261e; color: #fff; }
+  /* trang chủ + phòng chờ */
+  body.home #tools, body.home #bar, body.home #roomPill, body.home #menuBtn { display: none; }
+  #themePill { display: none; } body.home #themePill { display: flex; }
+  #top { z-index: 31; }
+  #lobby { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; }
+  #home { position: fixed; inset: 0; z-index: 30; overflow-y: auto; display: grid; place-items: center; padding: 90px 24px 32px; box-sizing: border-box; }
+  #home .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 56px; align-items: center; width: min(1120px, 100%); }
+  #logo { width: min(440px, 100%); display: block; filter: drop-shadow(0 10px 18px rgba(0,0,0,.18)); }
+  .kicker { margin: 26px 0 6px; font-size: 15px; font-weight: 700; letter-spacing: .55em; color: var(--muted); }
+  .tag { margin: 0 0 22px; font-size: 24px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chips span { padding: 9px 16px; border-radius: 22px; background: var(--panel); box-shadow: var(--shadow); font-weight: 600; }
+  .acts { display: flex; flex-direction: column; gap: 12px; }
+  .act { display: flex; align-items: center; gap: 18px; width: 100%; padding: 18px 22px; border-radius: 18px; background: var(--panel); box-shadow: var(--shadow); text-align: left; transition: transform .15s; }
+  .act:hover { transform: translateY(-2px); }
+  .act[hidden] { display: none; }
+  .act .ic { width: 46px; height: 46px; flex: none; display: grid; place-items: center; border-radius: 14px; background: var(--hover); color: var(--accent); }
+  .act .ic svg { width: 26px; height: 26px; }
+  .act b { display: block; font-size: 19px; }
+  .act small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+  .act > i { margin-left: auto; font-style: normal; font-size: 22px; color: var(--accent); }
+  .act.hot { background: #e8743b; color: #fff; box-shadow: 0 6px 0 #c4592a, var(--shadow); }
+  .act.hot small, .act.hot > i { color: rgba(255,255,255,.88); }
+  .act.hot .ic { background: rgba(255,255,255,.2); color: #fff; }
+  @media (max-width: 860px) { #home { place-items: start center; } #home .wrap { grid-template-columns: 1fr; gap: 28px; } .tag { font-size: 19px; } }
+  #picGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: 44vh; overflow-y: auto; padding: 4px; }
+  #picGrid button { padding: 0; border-radius: 10px; overflow: hidden; background: var(--hover); text-align: left; outline: 3px solid transparent; }
+  #picGrid button[aria-pressed="true"] { outline-color: var(--accent); }
+  #picGrid img, #picGrid .rnd { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; font-size: 30px; }
+  #picGrid span { display: block; padding: 5px 7px 7px; font-size: 12px; font-weight: 600; line-height: 1.25; }
+  #joinForm { display: flex; gap: 8px; margin-top: 8px; }
+  #joinForm input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--frame-line); background: var(--frame); color: inherit; font: inherit; font-size: 18px; letter-spacing: .08em; }
+  #joinForm button { width: auto; }
+  #joinErr { min-height: 20px; margin-top: 6px; color: #d9534f; font-size: 14px; }
+  #lobby { background: rgba(10,12,14,.4); backdrop-filter: blur(3px); }
+  #home[hidden], #lobby[hidden], #countdown[hidden] { display: none; }
+  .card2 { width: min(420px, 90vw); padding: 28px; border-radius: 20px; background: var(--panel); box-shadow: 0 12px 40px rgba(0,0,0,.25); text-align: center; }
+  .card2 h1 { margin: 0 0 4px; font-size: 30px; } .card2 h2 { margin: 0 0 4px; font-size: 22px; }
+  .card2 p { margin: 0 0 18px; color: var(--muted); }
+  .card2 .sub { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .card2 .sizes button { padding: 12px 0; }
+  button.primary { width: 100%; padding: 13px 18px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  button.primary:hover { filter: brightness(1.08); }
+  #lbPlayers { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 16px; }
+  #lbPlayers span.chip { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: 20px; background: var(--hover); }
+  #lbPlayers .avatar { width: 24px; height: 24px; font-size: 12px; }
+  .row2 { display: flex; gap: 8px; margin-top: 10px; }
+  .row2 button { flex: 1; padding: 13px; border-radius: 12px; font-weight: 700; background: var(--hover); }
+  .row2 button.primary { background: var(--accent); }
+  #lbCopy { color: var(--accent); font-weight: 600; padding: 6px; }
+  #recent, #create, #join { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; background: rgba(10,12,14,.45); backdrop-filter: blur(3px); }
+  #recent[hidden], #create[hidden], #join[hidden] { display: none; }
+  #recent .card2, #create .card2, #join .card2 { width: min(560px, 92vw); text-align: left; position: relative; box-sizing: border-box; }
+  #create .card2 { width: min(720px, 94vw); }
+  .card2 .x { position: absolute; top: 18px; right: 18px; width: 36px; height: 36px; border-radius: 50%; font-size: 18px; }
+  .card2 .x:hover, #recent a:hover { background: var(--hover); }
+  .slots { display: flex; align-items: center; gap: 4px; margin: 6px 0 4px; color: var(--muted); font-weight: 600; }
+  .slots i { width: 12px; height: 12px; border-radius: 3px; border: 1.5px solid var(--frame-line); }
+  .slots i.on { background: var(--accent); border-color: var(--accent); }
+  .slots span { margin-left: 8px; }
+  #recentList a { display: flex; align-items: center; gap: 16px; margin-top: 10px; padding: 10px 14px 10px 10px; border-radius: 16px; background: var(--frame); color: inherit; text-decoration: none; }
+  #recentList .th { position: relative; width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-size: 26px; border-radius: 8px; border: 3px solid var(--panel); box-shadow: var(--shadow); background: var(--hover); overflow: hidden; }
+  #recentList .th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #recentList b { display: block; font-size: 17px; }
+  #recentList small { color: var(--muted); font-size: 14px; }
+  #recentList .go { margin-left: auto; color: var(--accent); font-size: 22px; }
+  #countdown { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; font-size: clamp(64px, 18vw, 170px); font-weight: 800; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.55); pointer-events: none; }
+  #win { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 24px 32px; border-radius: 18px; background: var(--panel); box-shadow: 0 12px 40px rgba(0,0,0,.2); text-align: center; font-size: 22px; font-weight: 700; }
+  #win button { margin-top: 12px; padding: 10px 22px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="board"></canvas>
+<div id="bar"><i></i></div>
+
+<header id="top">
+  <div class="pill" id="roomPill"><span class="dot"></span><span class="label">Phòng</span> <b id="rid"></b> · <span id="pcount"></span></div>
+  <button class="pill sq" id="menuBtn" aria-label="Menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <button class="pill sq" id="themePill" aria-label="Đổi nền sáng/tối"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+  <label class="pill" id="meBtn" title="Nhấp để đổi tên"><span class="avatar" id="meAv"></span><input id="meName" maxlength="20" aria-label="Tên của bạn"></label>
+</header>
+
+<div id="menu" hidden>
+  <div class="row"><span>Tiến độ</span><b id="prog"></b></div>
+  <button class="item" id="copy">Copy link mời bạn bè</button>
+  <button class="item" id="homeBtn">Về trang chủ</button>
+  <button class="item" id="mute"></button>
+  <div class="sub">Người chơi</div>
+  <div id="plist"></div>
+  <div class="sub">Tạo phòng mới (số mảnh)</div>
+  <div class="sizes" id="newRoom"></div>
+  <div class="sub">Cách chơi</div>
+  <p class="help">Ghép các mảnh vào nhau, dùng khung giữa làm mốc. Nhấp/chạm mảnh để xoay, đang kéo thì bấm R/Space. Bật "Chọn" (hoặc giữ Shift) rồi kéo trên chỗ trống để chọn nhiều nhóm, kéo một mảnh đã chọn để dời cả lựa chọn, Esc để bỏ chọn. Lăn chuột hoặc chụm 2 ngón để zoom, kéo chỗ trống để di chuyển bàn.</p>
+</div>
+
+<div id="shade" hidden>
+  <figure id="card" title="Nhấp: thu về hộp · Nhấp đúp: xem ảnh và phóng to">
+    <img id="cardImg" alt="Ảnh mẫu của ván này" draggable="false">
+    <figcaption id="cardCap"></figcaption>
+    <div class="hint">Nhấp để thu về hộp · Nhấp đúp để phóng to</div>
+  </figure>
+</div>
+<div id="preview" hidden role="dialog" aria-label="Xem ảnh mẫu">
+  <img id="pvImg" alt="Ảnh mẫu" draggable="false">
+  <button id="pvClose" aria-label="Đóng">✕</button>
+  <div id="pvBar">
+    <button id="pvOut" aria-label="Thu nhỏ">−</button><span id="pvPct">100%</span><button id="pvIn" aria-label="Phóng to">+</button>
+    <button id="pvFit">Vừa màn hình</button>
+  </div>
+</div>
+<div id="tray" hidden aria-label="Khay chứa mảnh"></div>
+<canvas id="loupe" hidden></canvas>
+<div id="net" hidden></div>
+
+<nav id="tools">
+  <button id="tPicture" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg>Ảnh mẫu</button>
+  <button id="tFaint" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="3 3"/><path d="M7 15l3-3 3 3 2-2 2 2" opacity=".6"/></svg>Ảnh mờ</button>
+  <button id="tLoupe" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg>Kính lúp</button>
+  <button id="tSelect" aria-pressed="false" title="Kéo trên chỗ trống để quét chọn, nhấp mảnh để thêm/bỏ (hoặc giữ Shift). Esc: bỏ chọn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="14" height="14" rx="1" stroke-dasharray="3 2.5"/><path d="M13 13l7.5 3-3.2 1.3L16 20.5z" fill="currentColor"/></svg>Chọn</button>
+  <button id="tTray" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 2h6l1-2h5"/></svg>Khay<b id="trayN"></b></button>
+  <button id="tTheme" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>Nền tối</button>
+  <button id="tWhole"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>Toàn cảnh</button>
+</nav>
+
+<div id="home" hidden>
+  <div class="wrap">
+    <section>
+      <canvas id="logo" role="img" aria-label="Ghép hình"></canvas>
+      <div class="kicker">XẾP HÌNH CÙNG NHAU</div>
+      <p class="tag">Ghép tranh cùng bạn bè, mọi thứ cập nhật tức thì</p>
+      <div class="chips"><span>Miễn phí, không cần đăng ký</span><span>Chơi chung bao nhiêu người cũng được</span><span id="picCount"></span></div>
+    </section>
+    <nav class="acts">
+      <button class="act" id="aNew"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 9h3a2 2 0 1 1 4 0h3v3a2 2 0 1 0 0 4v3H5z"/></svg></span><span><b>Mới chơi?</b><small>12 mảnh, một phút là biết cách chơi</small></span><i>→</i></button>
+      <button class="act hot" id="aCont" hidden><span class="ic"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span><span><b>Chơi tiếp</b><small id="contSub"></small></span><i>→</i></button>
+      <button class="act" id="aCreate"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span><b>Tạo phòng mới</b><small>Chọn tranh và số mảnh. Bạn bè vào sau cũng được</small></span><i>→</i></button>
+      <button class="act" id="aJoin"><span class="ic"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M14 4h5v16h-5"/></svg></span><span><b>Vào phòng</b><small>Nhập mã phòng bạn bè gửi cho bạn</small></span><i>→</i></button>
+      <button class="act" id="aDaily"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span><b>Tranh hôm nay</b><small id="dailySub"></small></span><i>→</i></button>
+    </nav>
+  </div>
+</div>
+<div id="create" hidden role="dialog" aria-label="Tạo phòng mới">
+  <div class="card2">
+    <h2>Tạo phòng mới</h2>
+    <p>Chọn một bức tranh, rồi chọn số mảnh để tạo phòng.</p>
+    <div id="picGrid"></div>
+    <div class="sub">Số mảnh</div>
+    <div class="sizes" id="homeSizes"></div>
+    <button class="x" data-close aria-label="Đóng">✕</button>
+  </div>
+</div>
+<div id="join" hidden role="dialog" aria-label="Vào phòng">
+  <div class="card2">
+    <h2>Vào phòng</h2>
+    <p>Nhập mã phòng (hoặc dán cả link) bạn bè gửi.</p>
+    <form id="joinForm"><input id="joinCode" maxlength="200" placeholder="vd: k3x9ab" autocomplete="off"><button class="primary">Vào</button></form>
+    <div id="joinErr"></div>
+    <button class="x" data-close aria-label="Đóng">✕</button>
+  </div>
+</div>
+<div id="lobby" hidden role="dialog" aria-label="Phòng chờ">
+  <div class="card2">
+    <h2 id="lbTitle"></h2>
+    <p id="lbInfo">Đang vào phòng…</p>
+    <div id="lbPlayers"></div>
+    <button id="lbCopy">Copy link mời bạn bè</button>
+    <div class="row2"><button id="lbPlay">Chơi trước</button><button id="lbStart" class="primary">Bắt đầu cùng nhau</button></div>
+  </div>
+</div>
+<div id="recent" hidden role="dialog" aria-label="Tiếp tục chơi">
+  <div class="card2">
+    <h2>Tiếp tục chơi</h2>
+    <div class="slots" id="slots"></div>
+    <p>Lưu tối đa 5 phòng gần nhất. Đầy thì phòng cũ nhất bị bỏ.</p>
+    <div id="recentList"></div>
+    <button class="x" data-close aria-label="Đóng">✕</button>
+  </div>
+</div>
+<div id="countdown" hidden></div>
+<div id="win" hidden>Hoàn thành!<br><button id="again">Ván mới</button></div>
+
+<script type="module">
+import { PICTURES, SIZES, frameOrigin, moveMany, picUrl, rotateGroup, thumbUrl } from "./shared.js";
+
+const $ = (q) => document.querySelector(q);
+const cv = $("#board"), ctx = cv.getContext("2d");
+
+let room = new URLSearchParams(location.search).get("room");
+if (!/^[a-z0-9-]{1,32}$/i.test(room || "")) room = null; // không có phòng: hiện trang chủ
+// Các phòng đã chơi, mới nhất trước, tối đa 5. Đọc từ localStorage nên kiểm tra lại mã phòng và link ảnh.
+const RECENT_MAX = 5, ROOM_RE = /^[a-z0-9-]{1,32}$/i;
+function recentRooms() {
+  try {
+    const l = JSON.parse(localStorage.jigsawRecent || "[]");
+    return Array.isArray(l) ? l.filter((r) => ROOM_RE.test(r?.room || "")).slice(0, RECENT_MAX) : [];
+  } catch { return []; }
+}
+function rememberRoom(entry) {
+  localStorage.jigsawRecent = JSON.stringify([entry, ...recentRooms().filter((r) => r.room !== entry.room)].slice(0, RECENT_MAX));
+}
+// Thẻ "Chơi tiếp" luôn theo đúng danh sách đang lưu.
+function refreshCont() {
+  const list = recentRooms(), r = list[0];
+  $("#aCont").hidden = !r;
+  if (r) $("#contSub").textContent = `${r.title || "Phòng " + r.room} · ${r.n} mảnh · ${r.pct}%${list.length > 1 ? ` · thêm ${list.length - 1}` : ""}`;
+}
+function openRecent() {
+  refreshCont();
+  const list = recentRooms(), pv = $("#recent");
+  $("#slots").innerHTML = Array.from({ length: RECENT_MAX }, (_, i) => `<i class="${i < list.length ? "on" : ""}"></i>`).join("") +
+    `<span>Đang lưu ${list.length}/${RECENT_MAX}, mới nhất ở trên</span>`;
+  $("#recentList").innerHTML = list.map((r) => {
+    const thumb = Number.isInteger(r.pic) && PICTURES[r.pic] ? thumbUrl(r.pic) : "";
+    const date = new Date(r.t || 0).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" });
+    const img = thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+    return `<a href="?room=${r.room}"><span class="th">🧩${img}</span>
+      <span><b>${esc(String(r.title || "Phòng " + r.room))}</b><small>Phòng ${esc(r.room)} · ${+r.n || "?"} mảnh · ${+r.pct || 0}% · ${date}</small></span><span class="go">→</span></a>`;
+  }).join("") || `<p>Chưa có phòng nào. Hãy tạo phòng mới hoặc vào phòng bạn bè gửi.</p>`;
+  pv.hidden = false;
+}
+// Popup trên trang chủ: nút ✕, bấm ra nền tối hoặc Esc để đóng.
+const modals = ["#recent", "#create", "#join"].map($);
+for (const m of modals) m.onclick = (e) => { if (e.target === m || e.target.closest("[data-close]")) m.hidden = true; };
+addEventListener("keydown", (e) => { if (e.key === "Escape") modals.forEach((m) => (m.hidden = true)); });
+const newRoomUrl = (n, pic) => `?room=${Math.random().toString(36).slice(2, 8)}&n=${n}${pic >= 0 ? "&pic=" + pic : ""}`;
+const sizeButtons = SIZES.map((n) => `<button data-n="${n}">${n}</button>`).join("");
+const onSize = (e) => { const n = e.target.dataset?.n; if (n) location.href = newRoomUrl(n); };
+if (!room) {
+  document.body.classList.add("home");
+  $("#home").hidden = false;
+  $("#picCount").textContent = `${PICTURES.length} bức tranh`;
+  refreshCont();
+  addEventListener("storage", refreshCont); // tab khác vừa chơi hoặc xoá danh sách
+  addEventListener("pageshow", refreshCont); // quay lại trang bằng nút Back
+  $("#aCont").onclick = openRecent;
+  $("#aNew").onclick = () => (location.href = newRoomUrl(12));
+  // tranh hôm nay: cùng một phòng, cùng một tranh cho mọi người trong ngày (theo giờ UTC)
+  const day = new Date().toISOString().slice(0, 10), dayPic = Math.floor(Date.parse(day) / 864e5) % PICTURES.length;
+  $("#dailySub").textContent = `Hôm nay: ${PICTURES[dayPic][1]} · 300 mảnh, ai cũng vào chung một phòng`;
+  $("#aDaily").onclick = () => (location.href = `?room=ngay-${day.replaceAll("-", "")}&n=300&pic=${dayPic}`);
+  // tạo phòng: chọn tranh (mặc định ngẫu nhiên) rồi chọn số mảnh
+  let pick = -1;
+  $("#picGrid").innerHTML = `<button data-pic="-1" aria-pressed="true"><span class="rnd">🎲</span><span>Ngẫu nhiên</span></button>` +
+    PICTURES.map(([, t], i) => `<button data-pic="${i}" aria-pressed="false"><img src="${thumbUrl(i)}" alt="" loading="lazy"><span>${t}</span></button>`).join("");
+  $("#picGrid").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    pick = +b.dataset.pic;
+    for (const o of $("#picGrid").children) o.setAttribute("aria-pressed", o === b);
+  };
+  $("#homeSizes").innerHTML = sizeButtons;
+  $("#homeSizes").onclick = (e) => { const n = e.target.dataset?.n; if (n) location.href = newRoomUrl(n, pick); };
+  $("#aCreate").onclick = () => ($("#create").hidden = false);
+  // vào phòng bằng mã hoặc link
+  $("#aJoin").onclick = () => { $("#join").hidden = false; $("#joinErr").textContent = ""; $("#joinCode").focus(); };
+  $("#joinForm").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("#joinCode").value.trim(), code = v.match(/[?&]room=([^&#]+)/)?.[1] ?? v;
+    if (/^[a-z0-9-]{1,32}$/i.test(code)) location.href = "?room=" + code;
+    else $("#joinErr").textContent = "Mã phòng chỉ gồm chữ, số và dấu gạch ngang.";
+  };
+  $("#joinCode").onkeydown = (e) => e.stopPropagation();
+}
+const qs = new URLSearchParams(location.search);
+const wantPic = qs.has("pic") && Number.isInteger(+qs.get("pic")) ? +qs.get("pic") : undefined; // tranh khi tạo phòng
+const wantN = +new URLSearchParams(location.search).get("n") || undefined; // số mảnh khi tạo phòng
+let name = (localStorage.jigsawName ||= "Người " + Math.floor(100 + Math.random() * 900));
+
+let s = null, me = null, img = null, drag = null, order = [], lastSent = 0;
+let locks = new Map();     // groupId -> playerId đang cầm
+const players = new Map(); // id -> { name, x, y, tx, ty }
+const flashes = [];        // { ids, t0 }: các mảnh vừa ghép, phát sáng rồi mờ dần
+const particles = [];
+const spin = new Map();    // pieceId -> { pid, d0, t0 }: góc xoay còn lại quanh mảnh pid
+const SPIN_MS = 220;
+let sprites = null;        // ảnh vẽ sẵn của từng mảnh: { face, shadow }
+const lag = new Map();     // pieceId -> [dx, dy]: độ lệch hiển thị, giảm dần về 0 để mảnh trượt tới vị trí mới
+const SMOOTH_MS = 80;      // càng lớn càng mượt nhưng càng trễ
+const tool = { picture: true, faint: false, loupe: false, select: false, tray: false };
+const selected = new Set(); // id các mảnh đang được chọn; nhóm nào có mảnh trong đây là nhóm được chọn
+let marquee = null;         // khung quét chọn: { pid, sx, sy, x, y, add } theo pixel màn hình
+const SEL_COLOR = "#1e88e5";
+
+// Đổi vị trí theo tin từ mạng: thay vì nhảy, ghi lại chênh lệch để mảnh trượt tới.
+function smoothly(fn) {
+  const before = s.pieces.map((p) => [p.x, p.y]);
+  fn();
+  s.pieces.forEach((p, i) => {
+    const dx = before[i][0] - p.x, dy = before[i][1] - p.y;
+    if (!dx && !dy) return;
+    const l = lag.get(i) || [0, 0];
+    lag.set(i, [l[0] + dx, l[1] + dy]);
+  });
+}
+
+const color = (id, l = 50) => `hsl(${[...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 360} 65% ${l}%)`;
+const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+// ---------- âm thanh (Web Audio, không cần file) ----------
+let ac = null, muted = localStorage.jigsawMuted === "1";
+function tone(freq, dur, type = "sine", vol = 0.15, delay = 0) {
+  if (muted) return;
+  ac ||= new AudioContext();
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination);
+  o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  pick: () => tone(520, 0.06, "triangle", 0.12),
+  rotate: () => { tone(340, 0.05, "square", 0.04); tone(450, 0.05, "square", 0.04, 0.04); },
+  snap: () => { tone(660, 0.15, "sine", 0.2); tone(990, 0.25, "sine", 0.15, 0.07); },
+  win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.35, "triangle", 0.15, i * 0.12)),
+};
+
+// ---------- hiệu ứng ----------
+function burst(x, y, n, speed, colors, gravity = 0) {
+  const t0 = performance.now();
+  for (let k = 0; k < n; k++) {
+    const u = s.w / 120; // hiệu ứng to nhỏ theo kích thước mảnh
+    const ang = Math.random() * Math.PI * 2, v = speed * u * (0.4 + Math.random() * 0.6);
+    particles.push({ x, y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v, t0, life: 600 + Math.random() * 500,
+      size: (3 + Math.random() * 4) * u, color: colors[k % colors.length], gravity: gravity * u });
+  }
+}
+function celebrateSnap(ids, id) {
+  flashes.push({ ids: ids.slice(0, 300), t0: performance.now() }); // nhóm quá lớn thì chỉ sáng một phần
+  const p = s.pieces[id];
+  burst(p.x, p.y, 24, 0.5, ["#ffc107", "#fff", "#ff9800"]);
+  sfx.snap();
+}
+function celebrateWin() {
+  for (let k = 0; k < 6; k++) burst(s.BW * (0.15 + k * 0.14), s.BH * 0.4, 40, 0.9, ["#ff5252", "#ffc107", "#2e7d32", "#1e88e5", "#8e24aa"], 0.0015);
+  sfx.win();
+}
+
+// ---------- mạng ----------
+const ws = room ? new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host) : {}; // trang chủ: không kết nối
+const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+ws.onopen = () => send({ type: "join", room, name, n: wantN, pic: wantPic });
+ws.onclose = () => { $("#net").hidden = false; $("#net").textContent = "Mất kết nối, hãy tải lại trang."; }; // ponytail: chưa tự kết nối lại
+
+ws.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  switch (m.type) {
+    case "state":
+      s = m.state; me ??= m.you; locks = new Map(m.locks); drag = null; spin.clear(); lag.clear(); sprites = null; selected.clear();
+      box = JSON.parse(localStorage["jigsawBox:" + room] || "null") || { x: -boxW() - s.BW * 0.03, y: s.BH * 0.04 };
+      fit();
+      order = s.pieces.map((_, i) => i);
+      if (m.players) { players.clear(); for (const p of m.players) players.set(p.id, { name: p.name }); }
+      loadImage();
+      break;
+    case "start": if (!lobby.hidden) countdown(); break; // ai đã chơi trước thì bỏ qua
+    case "join": players.set(m.id, { ...players.get(m.id), name: m.name }); break; // vào phòng hoặc đổi tên
+    case "leave": players.delete(m.id); break;
+    case "cursor": {
+      const p = players.get(m.by);
+      if (p) { p.tx = m.x; p.ty = m.y; p.x ??= m.x; p.y ??= m.y; }
+      break;
+    }
+    case "grab": for (const g of m.gs) locks.set(g, m.by); raise(new Set(m.gs)); break;
+    case "move": smoothly(() => moveMany(s, m.ids, m.x, m.y)); break;
+    case "rotate": rotateGroup(s, m.id); startSpin(m.id); sfx.rotate(); break;
+    case "drop": { // chỉ nhận các mảnh của nhóm vừa thả: [id, x, y, a, g]
+      locks.delete(m.g);
+      const wasDone = s.done, mine = [], joined = [];
+      smoothly(() => {
+        for (const [i, x, y, a, g, k] of m.pieces) {
+          (s.pieces[i].g === m.g ? mine : joined).push(i);
+          Object.assign(s.pieces[i], { x, y, a, g, k });
+        }
+      });
+      s.done = m.done;
+      if (m.snapped) celebrateSnap(mine.length <= joined.length ? mine : joined, m.id); // sáng phần nhỏ hơn
+      if (s.done && !wasDone) celebrateWin();
+      break;
+    }
+    case "deny": // nhóm này đã có người khác cầm: bỏ khỏi phần mình đang kéo, trả về vị trí của server
+      if (locks.get(m.g) === me) locks.delete(m.g);
+      if (drag?.gs.has(m.g)) {
+        drag.gs.delete(m.g);
+        drag.ids = drag.ids.filter((i) => s.pieces[i].g !== m.g);
+        if (!drag.ids.length || drag.ids[0] !== drag.id) drag = null;
+      }
+      smoothly(() => { for (const [i, x, y, a, g, k] of m.pieces) Object.assign(s.pieces[i], { x, y, a, g, k }); });
+      break;
+  }
+  updateHud();
+};
+
+// ---------- giao diện HTML ----------
+const avatar = (id, n) => `<span class="avatar" style="background:${color(id)}">${esc(n.trim()[0] || "?").toUpperCase()}</span>`;
+function updateHud() {
+  $("#rid").textContent = room;
+  $("#pcount").textContent = players.size;
+  if (document.activeElement !== nameInput) { nameInput.value = name; nameInput.size = Math.max(4, name.length); }
+  $("#meAv").style.background = color(me || name); $("#meAv").textContent = (name.trim()[0] || "?").toUpperCase();
+  $("#plist").innerHTML = [...players].map(([id, p]) => `<div>${avatar(id, p.name)}${esc(p.name)}${id === me ? " (bạn)" : ""}</div>`).join("");
+  $("#lbTitle").textContent = s?.title || "Phòng " + room;
+  $("#lbPlayers").innerHTML = [...players].map(([id, p]) => `<span class="chip">${avatar(id, p.name)}${esc(p.name)}${id === me ? " (bạn)" : ""}</span>`).join("");
+  $("#mute").textContent = muted ? "🔇 Bật âm thanh" : "🔊 Tắt âm thanh";
+  if (!s) return;
+  const n = s.pieces.length, groups = new Set(s.pieces.map((p) => p.g)).size, pct = (n - groups) / (n - 1);
+  $("#prog").textContent = `${Math.round(pct * 100)}% · ${n} mảnh`;
+  $("#lbInfo").textContent = `Phòng ${room} · ${n} mảnh · đã ghép ${Math.round(pct * 100)}% · ${players.size} người trong phòng. Đợi bạn bè vào rồi bấm Bắt đầu để cả phòng đếm ngược cùng lúc.`;
+  rememberRoom({ room, n, pct: Math.round(pct * 100), pic: s.pic, title: s.title, t: Date.now() });
+  $("#bar i").style.width = pct * 100 + "%";
+  $("#win").hidden = !s.done;
+  renderTray();
+}
+
+const menu = $("#menu");
+$("#menuBtn").onclick = () => { menu.hidden = !menu.hidden; $("#menuBtn").setAttribute("aria-expanded", !menu.hidden); };
+document.addEventListener("pointerdown", (e) => {
+  if (!menu.hidden && !menu.contains(e.target) && !$("#menuBtn").contains(e.target)) { menu.hidden = true; $("#menuBtn").setAttribute("aria-expanded", false); }
+});
+$("#copy").onclick = () => navigator.clipboard.writeText(location.href).then(() => ($("#copy").textContent = "Đã copy link!"));
+$("#mute").onclick = () => { muted = !muted; localStorage.jigsawMuted = muted ? "1" : "0"; updateHud(); };
+const nameInput = $("#meName");
+nameInput.onchange = () => {
+  const n = nameInput.value.trim().slice(0, 20);
+  if (n && n !== name) { name = localStorage.jigsawName = n; send({ type: "rename", name }); }
+  updateHud();
+};
+nameInput.onkeydown = (e) => {
+  e.stopPropagation(); // gõ R/Space trong ô tên không xoay mảnh
+  if (e.key === "Enter") nameInput.blur();
+  if (e.key === "Escape") { nameInput.value = name; nameInput.blur(); }
+};
+nameInput.onblur = () => updateHud();
+$("#again").onclick = () => send({ type: "reset" });
+$("#newRoom").innerHTML = sizeButtons;
+$("#newRoom").onclick = onSize;
+$("#homeBtn").onclick = () => (location.href = location.pathname);
+
+// ---------- phòng chờ: chơi trước một mình, hoặc cả phòng đếm ngược 3-2-1 ----------
+const lobby = $("#lobby");
+lobby.hidden = !room;
+$("#lbPlay").onclick = () => (lobby.hidden = true);
+$("#lbStart").onclick = () => send({ type: "start" });
+$("#lbCopy").onclick = () => navigator.clipboard.writeText(location.origin + location.pathname + "?room=" + room)
+  .then(() => ($("#lbCopy").textContent = "Đã copy link!"));
+function countdown() {
+  lobby.hidden = true;
+  const el = $("#countdown");
+  el.hidden = false;
+  [3, 2, 1, "Bắt đầu!"].forEach((v, i) => setTimeout(() => {
+    el.textContent = v;
+    el.animate([{ transform: "scale(1.8)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: "ease-out" });
+    tone(i < 3 ? 523 : 1047, 0.25, "sine", 0.2);
+    if (i === 3) setTimeout(() => (el.hidden = true), 800);
+  }, i * 1000));
+}
+
+function toggle(key, btn, el) {
+  tool[key] = !tool[key];
+  btn.setAttribute("aria-pressed", tool[key]);
+  if (el) el.hidden = !tool[key];
+  if (key === "picture" && !tool.picture) { shade.hidden = true; boxOut = false; }
+}
+$("#tPicture").onclick = (e) => toggle("picture", e.currentTarget);
+$("#tFaint").onclick = (e) => toggle("faint", e.currentTarget);
+$("#tLoupe").onclick = (e) => toggle("loupe", e.currentTarget);
+$("#tSelect").onclick = (e) => toggle("select", e.currentTarget);
+$("#tTray").onclick = (e) => toggle("tray", e.currentTarget, trayEl);
+// Nền sáng/tối: lưu lại; lần đầu theo cài đặt của máy. Canvas đọc màu từ biến CSS.
+let pal = {};
+function setTheme(dark) {
+  document.documentElement.classList.toggle("dark", dark);
+  $("#tTheme").setAttribute("aria-pressed", dark);
+  localStorage.jigsawTheme = dark ? "dark" : "light";
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ["bg0", "bg1", "frame", "frame-line", "muted"]) pal[k] = cs.getPropertyValue("--" + k).trim();
+}
+setTheme((localStorage.jigsawTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark");
+$("#tTheme").onclick = $("#themePill").onclick = () => setTheme(!document.documentElement.classList.contains("dark"));
+$("#tWhole").onclick = () => fit();
+
+function loadImage() {
+  img = null;
+  const i = new Image();
+  i.crossOrigin = "anonymous"; // ảnh để trên R2 (khác domain) thì cần CORS mới cắt ra canvas được
+  i.onload = () => { img = cover(i); buildSprites(); img.toBlob((b) => showCard(URL.createObjectURL(b)), "image/jpeg", 0.9); };
+  i.onerror = () => { img = fallbackImage(); buildSprites(); showCard(img.toDataURL()); }; // không tải được ảnh thì tự vẽ
+  i.src = PICTURES[s.pic] ? picUrl(s.pic) : s.img; // phòng tạo từ bản cũ vẫn còn link ảnh riêng
+}
+// Cắt ảnh cho vừa tỉ lệ khung (như object-fit: cover), đúng cỡ s.W × s.H. Mọi chỗ vẽ sau đó dùng bản này.
+function cover(im) {
+  const c = document.createElement("canvas"), k = Math.max(s.W / im.naturalWidth, s.H / im.naturalHeight), w = s.W / k, h = s.H / k;
+  c.width = s.W; c.height = s.H;
+  c.getContext("2d").drawImage(im, (im.naturalWidth - w) / 2, (im.naturalHeight - h) / 2, w, h, 0, 0, s.W, s.H);
+  return c;
+}
+function showCard(src) {
+  $("#cardImg").src = src;
+  $("#cardCap").textContent = `${s.title || "Phòng " + room} · ${s.pieces.length} mảnh`;
+}
+
+// ---------- hộp ảnh mẫu: một vật nằm trên bàn (toạ độ bàn), zoom/kéo bàn thì đi theo ----------
+const card = $("#card"), shade = $("#shade");
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const boxW = () => (s ? Math.round(s.BW * 0.16) : 300); // hộp to nhỏ theo bàn
+let box = { x: -360, y: 40 };
+let boxDrag = null, boxOut = false, clicks = 0, clickTimer = 0;
+function boxSize() {
+  const w = boxW(), pad = w * 0.04, iw = w - 2 * pad, ih = s ? iw * s.H / s.W : iw * 2 / 3;
+  return { w, h: ih + 2 * pad + w * 0.1, iw, ih, pad, d: w * 0.04 };
+}
+const inBox = ([x, y]) => { const b = boxSize(); return x >= box.x && x <= box.x + b.w + b.d && y >= box.y && y <= box.y + b.h + b.d; };
+function drawBox() {
+  if (!tool.picture || boxOut) return;
+  const b = boxSize(), z = dpr * view.k, lifted = !!boxDrag?.moved, lift = lifted ? b.d / 2 : 0;
+  ctx.save();
+  ctx.translate(box.x - lift, box.y - lift);
+  ctx.save(); // bóng đổ
+  ctx.shadowColor = "rgba(0,0,0,.35)";
+  ctx.shadowBlur = b.d * (lifted ? 4 : 2) * z;
+  ctx.shadowOffsetX = ctx.shadowOffsetY = b.d * (lifted ? 2 : 1) * z;
+  ctx.fillStyle = "#a89b83"; ctx.fillRect(b.d, b.d, b.w, b.h);
+  ctx.restore();
+  const layers = 12;
+  for (let i = layers; i > 0; i--) { // thành hộp: các lớp bìa đậm dần về phía sau
+    const o = (b.d * i) / layers;
+    ctx.fillStyle = `hsl(38 ${20 + i}% ${86 - i * 2.4}%)`;
+    ctx.fillRect(o, o, b.w, b.h);
+  }
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, b.w, b.h); // mặt hộp
+  if (img) ctx.drawImage(img, b.pad, b.pad, b.iw, b.ih);
+  ctx.lineWidth = b.w * 0.003; ctx.strokeStyle = "#d9d9d9"; ctx.strokeRect(b.pad, b.pad, b.iw, b.ih);
+  ctx.fillStyle = "#6b7178"; ctx.font = `italic ${b.w * 0.05}px Georgia, serif`; ctx.textAlign = "center";
+  ctx.fillText(`${s.title || "Phòng " + room} · ${s.pieces.length} mảnh`, b.w / 2, b.h - b.w * 0.035);
+  ctx.restore();
+}
+// Nhấp 1 lần: chờ 250ms xem có nhấp lần 2 không (nhấp đúp = xem ảnh).
+function onClicks(single) {
+  if (++clicks === 2) { clearTimeout(clickTimer); clicks = 0; openPreview(); return; }
+  clickTimer = setTimeout(() => { clicks = 0; single(); }, 250);
+}
+// Ảnh bay từ vị trí hộp trên bàn ra giữa màn hình (và ngược lại).
+function fromBox() {
+  const R = card.getBoundingClientRect();
+  const x = view.ox + box.x * view.k, y = view.oy + box.y * view.k, sc = (boxW() * view.k) / R.width;
+  return `translate(${x - R.x}px, ${y - R.y}px) scale(${sc})`;
+}
+const DIM = ["rgba(20,22,25,0)", "rgba(20,22,25,.45)"];
+function openCenter() {
+  shade.hidden = false; boxOut = true;
+  card.animate([{ transform: fromBox() }, { transform: "none" }], { duration: 340, easing: "cubic-bezier(.2,.8,.2,1)" });
+  shade.animate([{ background: DIM[0] }, { background: DIM[1] }], 300);
+}
+function closeCenter() {
+  if (shade.hidden) return;
+  card.animate([{ transform: "none" }, { transform: fromBox() }], { duration: 280, easing: "ease-in", fill: "forwards" })
+    .onfinish = (e) => { shade.hidden = true; boxOut = false; e.target.cancel(); };
+  shade.animate([{ background: DIM[1] }, { background: DIM[0] }], { duration: 280, fill: "forwards" })
+    .onfinish = (e) => e.target.cancel();
+}
+card.onclick = () => onClicks(closeCenter);
+shade.onclick = (e) => { if (e.target === shade) closeCenter(); };
+
+// ---------- trình xem ảnh: zoom bằng lăn chuột / chụm 2 ngón / nút, kéo để di chuyển ----------
+const pv = $("#preview"), pvImg = $("#pvImg");
+let pz = { k: 1, x: 0, y: 0 }, pvDrag = null, pvPinch = null;
+const pvPointers = new Map();
+function pvApply() {
+  pvImg.style.transform = `translate(-50%, -50%) translate(${pz.x}px, ${pz.y}px) scale(${pz.k})`;
+  $("#pvPct").textContent = Math.round(pz.k * 100) + "%";
+}
+// Zoom mà giữ nguyên điểm (cx, cy) trên màn hình. k = 1 là vừa màn hình.
+function pvZoomAt(cx, cy, k) {
+  k = clamp(k, 1, 8);
+  const ox = cx - innerWidth / 2, oy = cy - innerHeight / 2;
+  pz.x = ox - (ox - pz.x) * (k / pz.k);
+  pz.y = oy - (oy - pz.y) * (k / pz.k);
+  pz.k = k;
+  if (k === 1) pz.x = pz.y = 0;
+  pvApply();
+}
+function openPreview() {
+  pvImg.src = $("#cardImg").src;
+  pz = { k: 1, x: 0, y: 0 };
+  pvApply();
+  pv.hidden = false;
+}
+const closePreview = () => (pv.hidden = true);
+$("#pvClose").onclick = closePreview;
+$("#pvIn").onclick = () => pvZoomAt(innerWidth / 2, innerHeight / 2, pz.k * 1.5);
+$("#pvOut").onclick = () => pvZoomAt(innerWidth / 2, innerHeight / 2, pz.k / 1.5);
+$("#pvFit").onclick = () => pvZoomAt(innerWidth / 2, innerHeight / 2, 1);
+pv.addEventListener("wheel", (e) => { e.preventDefault(); pvZoomAt(e.clientX, e.clientY, pz.k * Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+pvImg.ondblclick = (e) => pvZoomAt(e.clientX, e.clientY, pz.k > 1 ? 1 : 2.5);
+pv.onpointerdown = (e) => {
+  if (e.target.closest("button")) return;
+  pv.setPointerCapture(e.pointerId);
+  pvPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pvPointers.size === 2) {
+    const [a, b] = [...pvPointers.values()], mx = (a.x + b.x) / 2 - innerWidth / 2, my = (a.y + b.y) / 2 - innerHeight / 2;
+    pvPinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, k0: pz.k, ux: (mx - pz.x) / pz.k, uy: (my - pz.y) / pz.k };
+    pvDrag = null;
+  } else {
+    pvDrag = { sx: e.clientX, sy: e.clientY, x0: pz.x, y0: pz.y, moved: false, onBg: e.target === pv };
+  }
+};
+pv.onpointermove = (e) => {
+  if (!pvPointers.has(e.pointerId)) return;
+  pvPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pvPinch && pvPointers.size === 2) {
+    const [a, b] = [...pvPointers.values()], mx = (a.x + b.x) / 2 - innerWidth / 2, my = (a.y + b.y) / 2 - innerHeight / 2;
+    pz.k = clamp(pvPinch.k0 * Math.hypot(a.x - b.x, a.y - b.y) / pvPinch.d0, 1, 8);
+    pz.x = mx - pvPinch.ux * pz.k; pz.y = my - pvPinch.uy * pz.k;
+    return pvApply();
+  }
+  if (!pvDrag) return;
+  const dx = e.clientX - pvDrag.sx, dy = e.clientY - pvDrag.sy;
+  if (Math.hypot(dx, dy) > 4) { pvDrag.moved = true; pv.classList.add("panning"); }
+  if (pvDrag.moved) { pz.x = pvDrag.x0 + dx; pz.y = pvDrag.y0 + dy; pvApply(); }
+};
+pv.onpointerup = pv.onpointercancel = (e) => {
+  pvPointers.delete(e.pointerId);
+  pv.classList.remove("panning");
+  if (pvPinch) { if (pvPointers.size < 2) pvPinch = null; return; }
+  if (pvDrag && !pvDrag.moved && pvDrag.onBg && e.type === "pointerup") closePreview(); // nhấp ra nền tối = đóng
+  pvDrag = null;
+};
+
+addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!pv.hidden) closePreview();
+  else if (!shade.hidden) closeCenter();
+  else selected.clear();
+});
+function fallbackImage() {
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = s.W; c.height = s.H;
+  const g = x.createLinearGradient(0, 0, s.W, s.H);
+  g.addColorStop(0, "#f69"); g.addColorStop(1, "#3cf");
+  x.fillStyle = g; x.fillRect(0, 0, s.W, s.H);
+  for (let k = 0; k < 40; k++) {
+    x.fillStyle = `hsl(${k * 37} 70% 60% / .7)`;
+    x.beginPath(); x.arc(Math.random() * s.W, Math.random() * s.H, 10 + Math.random() * 60, 0, 7); x.fill();
+  }
+  return c;
+}
+
+// ---------- hình mảnh (toạ độ cục bộ, tâm ô ở gốc) ----------
+const BUMP = [[.35, 0], [.40, 0], [.32, 1], [.50, 1], [.68, 1], [.60, 0], [.65, 0]];
+function edge(c, x, y, dx, dy, nx, ny, k) {
+  const P = ([a, b]) => [x + dx * a + nx * b * k, y + dy * a + ny * b * k];
+  if (k) {
+    c.lineTo(...P(BUMP[0]));
+    c.bezierCurveTo(...P(BUMP[1]), ...P(BUMP[2]), ...P(BUMP[3]));
+    c.bezierCurveTo(...P(BUMP[4]), ...P(BUMP[5]), ...P(BUMP[6]));
+  }
+  c.lineTo(x + dx, y + dy);
+}
+function piecePath(p, c = ctx, w = s.w, h = s.h) {
+  const k = Math.min(w, h) * 0.22, x = -w / 2, y = -h / 2, t = p.t;
+  c.beginPath(); c.moveTo(x, y);
+  edge(c, x, y, w, 0, 0, -1, t[0] * k);
+  edge(c, x + w, y, 0, h, 1, 0, t[1] * k);
+  edge(c, x + w, y + h, -w, 0, 0, 1, t[2] * k);
+  edge(c, x, y + h, 0, -h, -1, 0, t[3] * k);
+  c.closePath();
+}
+
+// ---------- trang chủ: logo bằng mảnh ghép + mảnh tranh rải trang trí ----------
+function drawLogo() {
+  const L = $("#logo"), T = 120, cols = 4, z = 2;
+  L.width = cols * T * z; L.height = 2 * T * z;
+  const c = L.getContext("2d");
+  c.scale(z, z);
+  const letters = "GHÉPHÌNH", colors = ["#e8743b", "#3fa796", "#f2b33d", "#4a90d9", "#4a90d9", "#e45f8c", "#7bb661", "#e8743b"];
+  const R = [[1, -1, 1], [-1, 1, -1]], B = [-1, 1, -1, 1]; // tai bên phải từng hàng, tai dưới của hàng trên
+  for (let r = 0; r < 2; r++) for (let col = 0; col < cols; col++) {
+    const t = [r ? -B[col] : 0, col < cols - 1 ? R[r][col] : 0, r ? 0 : B[col], col ? -R[r][col - 1] : 0], P = { t };
+    c.save();
+    c.translate(col * T + T / 2, r * T + T / 2);
+    piecePath(P, c, T, T); c.fillStyle = colors[r * cols + col]; c.fill();
+    c.save(); c.clip(); c.lineWidth = 8; // vát cạnh như mảnh trong game
+    c.translate(3, 3); piecePath(P, c, T, T); c.strokeStyle = "rgba(255,255,255,.35)"; c.stroke();
+    c.translate(-6, -6); piecePath(P, c, T, T); c.strokeStyle = "rgba(0,0,0,.2)"; c.stroke();
+    c.restore();
+    c.fillStyle = "#fff"; c.font = "800 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.shadowColor = "rgba(0,0,0,.25)"; c.shadowBlur = 4; c.shadowOffsetY = 3;
+    c.fillText(letters[r * cols + col], 0, 8);
+    c.restore();
+  }
+}
+let decor = null, decorPics = null; // canvas nền đã vẽ sẵn; ảnh nguồn
+function paintDecor() {
+  const W = innerWidth, H = innerHeight, c = document.createElement("canvas"), x = c.getContext("2d");
+  c.width = W * dpr; c.height = H * dpr;
+  x.scale(dpr, dpr);
+  const box = $("#home .wrap").getBoundingClientRect(), pics = decorPics.filter((im) => im.naturalWidth);
+  for (let tries = 0, placed = 0; tries < 600 && placed < 42; tries++) {
+    const sz = 56 + Math.random() * 64, px = Math.random() * W, py = Math.random() * H, m = sz * 0.6;
+    if (px > box.left - m && px < box.right + m && py > box.top - m && py < box.bottom + m) continue; // chừa chỗ cho nội dung
+    const P = { t: [0, 1, 2, 3].map(() => (Math.random() < 0.5 ? 1 : -1)) }, im = pics[placed++ % pics.length];
+    x.save();
+    x.translate(px, py); x.rotate(Math.random() * Math.PI * 2);
+    x.save(); x.shadowColor = "rgba(0,0,0,.28)"; x.shadowBlur = 10; x.shadowOffsetY = 4;
+    piecePath(P, x, sz, sz); x.fillStyle = "#9aa"; x.fill(); x.restore();
+    if (im) {
+      const d = sz * 1.5, sx = Math.random() * (im.naturalWidth - d), sy = Math.random() * (im.naturalHeight - d);
+      x.clip(); x.drawImage(im, sx, sy, d, d, -d / 2, -d / 2, d, d);
+    }
+    x.restore();
+  }
+  decor = c;
+}
+if (!room) {
+  drawLogo();
+  decorPics = [0, 4, 8, 12, 16, 20, 23].map((i) => Object.assign(new Image(), { src: thumbUrl(i) }));
+  Promise.all(decorPics.map((im) => im.decode().catch(() => {}))).then(paintDecor);
+}
+
+// ---------- vẽ sẵn mảnh (sprite): mỗi khung hình chỉ dán ảnh, không dựng path/bóng nữa ----------
+// ponytail: ~40MB RAM cho 1000 mảnh, ánh sáng vát cạnh xoay theo mảnh; nhiều mảnh hơn nữa thì gộp sprite vào atlas
+function buildSprites() {
+  const { w, h } = s, pad = Math.ceil(Math.max(w, h) * 0.24) + 3, cw = w + 2 * pad, ch = h + 2 * pad;
+  const kx = img.width / s.W, ky = img.height / s.H, bevel = w * 0.025;
+  sprites = s.pieces.map((p) => {
+    const face = document.createElement("canvas");
+    face.width = cw; face.height = ch;
+    const c = face.getContext("2d");
+    c.translate(cw / 2, ch / 2);
+    piecePath(p, c);
+    c.save(); c.clip();
+    const sx = p.c * w + w / 2 - cw / 2, sy = p.r * h + h / 2 - ch / 2; // vùng ảnh quanh ô này
+    c.drawImage(img, sx * kx, sy * ky, cw * kx, ch * ky, -cw / 2, -ch / 2, cw, ch);
+    c.lineWidth = w * 0.06;
+    c.translate(bevel, bevel); piecePath(p, c); c.strokeStyle = "rgba(255,255,255,.45)"; c.stroke();
+    c.translate(-2 * bevel, -2 * bevel); piecePath(p, c); c.strokeStyle = "rgba(0,0,0,.4)"; c.stroke();
+    c.restore();
+    piecePath(p, c); c.lineWidth = 1; c.strokeStyle = "rgba(0,0,0,.25)"; c.stroke();
+
+    // bóng: nửa độ phân giải (đằng nào cũng mờ). Vẽ hình ra ngoài canvas, chỉ để bóng rơi vào.
+    const shadow = document.createElement("canvas");
+    shadow.width = Math.ceil(cw / 2); shadow.height = Math.ceil(ch / 2);
+    const d = shadow.getContext("2d");
+    d.shadowColor = "rgba(0,0,0,.45)"; d.shadowBlur = w * 0.05; d.shadowOffsetX = 5000;
+    d.scale(0.5, 0.5); d.translate(cw / 2 - 10000, ch / 2);
+    piecePath(p, d); d.fill();
+    return { face, shadow };
+  });
+  traySig = ""; renderTray();
+}
+
+// ---------- khay: dùng chung cả phòng, hiện chính sprite của mảnh (canvas trong DOM vẫn dùng để vẽ lên bàn được) ----------
+const trayEl = $("#tray");
+let traySig = "";
+function renderTray() {
+  const ids = s.pieces.flatMap((p, i) => (p.k ? [i] : [])).sort((a, b) => s.pieces[a].k - s.pieces[b].k);
+  $("#trayN").textContent = ids.length || "";
+  const sig = sprites ? ids.map((i) => i + ":" + s.pieces[i].a).join() : "";
+  if (sig === traySig) return;
+  traySig = sig;
+  trayEl.replaceChildren(...(sprites ? ids.map((i) => {
+    const c = sprites[i].face;
+    c.dataset.id = i; c.style.transform = `rotate(${s.pieces[i].a * 90}deg)`;
+    return c;
+  }) : []));
+}
+const overTray = (e) => {
+  if (trayEl.hidden) return false;
+  const r = trayEl.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+};
+// Cầm mảnh trong khay: mảnh ra bàn ngay dưới con trỏ, các sự kiện sau đó chuyển cho canvas.
+trayEl.onpointerdown = (e) => {
+  const id = Number(e.target.dataset?.id);
+  if (!s || drag || !Number.isInteger(id) || e.target.parentNode !== trayEl) return;
+  const p = s.pieces[id];
+  if (locks.has(p.g)) return;
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  drag = { pid: e.pointerId, id, ids: [id], gs: new Set([p.g]), ox: 0, oy: 0, sx: e.clientX, sy: e.clientY, moved: true };
+  locks.set(p.g, me); raise(drag.gs);
+  send({ type: "grab", ids: [id] });
+  moveMany(s, [id], ...toWorld(e));
+  renderTray();
+  sfx.pick();
+};
+
+// ---------- animation xoay ----------
+// Logic (s.pieces) đổi ngay; phần hiển thị quay dần từ góc cũ sang góc mới quanh mảnh được cầm.
+const ease = (sp, now) => sp.d0 * (1 - Math.min(1, (now - sp.t0) / SPIN_MS)) ** 3;
+function startSpin(id) {
+  const now = performance.now(), g = s.pieces[id].g;
+  s.pieces.forEach((o, i) => {
+    if (o.g !== g) return;
+    const old = spin.get(i);
+    spin.set(i, { pid: id, d0: (old?.pid === id ? ease(old, now) : 0) + Math.PI / 2, t0: now });
+  });
+}
+function pose(i, now) {
+  const p = s.pieces[i], lifted = locks.has(p.g);
+  let x = p.x, y = p.y, ang = p.a * Math.PI / 2;
+  const sp = spin.get(i);
+  if (sp) {
+    const d = ease(sp, now);
+    if (d < 1e-3) spin.delete(i);
+    else {
+      const q = s.pieces[sp.pid], c = Math.cos(d), sn = Math.sin(d), vx = x - q.x, vy = y - q.y;
+      x = q.x + vx * c + vy * sn; y = q.y - vx * sn + vy * c; ang -= d; // quay ngược d quanh tâm mảnh pid
+    }
+  }
+  const l = lag.get(i);
+  if (l) { x += l[0]; y += l[1]; }
+  if (lifted) { x -= s.w * 0.06; y -= s.w * 0.06; }
+  return { x, y, ang, lifted };
+}
+// Chạy fn(ang) với canvas đã dời + xoay về hệ toạ độ của mảnh, path của mảnh đã dựng sẵn.
+function atPiece(i, now, fn) {
+  const { x, y, ang } = pose(i, now);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  piecePath(s.pieces[i]);
+  const r = fn(ang);
+  ctx.restore();
+  return r;
+}
+// Thứ tự vẽ theo nhóm: phần đã vào khung ở dưới cùng, nhóm vừa được cầm lên nằm trên cùng.
+function drawOrder() {
+  const byG = new Map();
+  for (const i of order) {
+    if (s.pieces[i].k) continue; // đang nằm trong khay
+    const g = s.pieces[i].g, arr = byG.get(g) || [];
+    byG.delete(g); arr.push(i); byG.set(g, arr);
+  }
+  return [...byG.values()];
+}
+
+// ---------- 3D: bóng đổ + vát cạnh (đã vẽ sẵn trong sprite) ----------
+function drawPieces(now) {
+  const a = dpr * view.k, e0 = dpr * view.ox, f0 = dpr * view.oy;
+  const cw = sprites[0].face.width, ch = sprites[0].face.height, k = view.k;
+  const put = (x, y, ang) => { const c = Math.cos(ang), sn = Math.sin(ang); ctx.setTransform(a * c, a * sn, -a * sn, a * c, a * x + e0, a * y + f0); };
+  // chỉ vẽ mảnh trong màn hình (nới thêm một mảnh)
+  const x0 = -view.ox / k - cw, y0 = -view.oy / k - cw, x1 = (innerWidth - view.ox) / k + cw, y1 = (innerHeight - view.oy) / k + cw;
+  const noShadow = cw * a < 14; // mảnh quá nhỏ trên màn hình thì bỏ bóng
+  for (const ids of drawOrder()) {
+    const by = locks.get(s.pieces[ids[0]].g), sel = selected.size && ids.some((i) => selected.has(i)), shown = [];
+    for (const i of ids) {
+      const P = pose(i, now);
+      if (P.x > x0 && P.x < x1 && P.y > y0 && P.y < y1) shown.push([i, P]);
+    }
+    if (!shown.length) continue;
+    if (!noShadow) { // lượt 1: bóng cả nhóm, để bóng không đè lên mảnh cùng nhóm
+      const off = s.w * (by ? 0.14 : 0.04);
+      for (const [i, P] of shown) { put(P.x + off, P.y + off, P.ang); ctx.drawImage(sprites[i].shadow, -cw / 2, -ch / 2, cw, ch); }
+    }
+    for (const [i, P] of shown) { put(P.x, P.y, P.ang); ctx.drawImage(sprites[i].face, -cw / 2, -ch / 2); }
+    if (by || sel) { // viền màu người đang cầm, hoặc xanh nếu đang được chọn
+      ctx.lineWidth = s.w * 0.04; ctx.strokeStyle = by ? color(by) : SEL_COLOR;
+      for (const [i, P] of shown) { put(P.x, P.y, P.ang); piecePath(s.pieces[i]); ctx.stroke(); }
+    }
+  }
+  worldTransform();
+}
+
+// ---------- khung nhìn, zoom ----------
+let dpr = 1, view = { k: 1, ox: 0, oy: 0 };
+const PAD = { x: 40, top: 76, bottom: 84 }; // chừa chỗ cho thanh trên và thanh công cụ
+const dims = () => (s ? [s.BW, s.BH] : [1700, 1100]);
+const X0 = () => -(boxW() + dims()[0] * 0.06); // vùng nhìn mở rộng sang trái để thấy hộp ảnh mẫu
+// Vùng cần thấy khi "Toàn cảnh": bàn + hộp ảnh mẫu + mọi mảnh đã bị kéo ra ngoài.
+function bounds() {
+  const [BW, BH] = dims();
+  let x0 = X0(), y0 = 0, x1 = BW, y1 = BH;
+  if (!s) return [x0, y0, x1, y1];
+  const r = s.w;
+  for (const p of s.pieces) if (!p.k) { x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r); }
+  const b = boxSize();
+  return [Math.min(x0, box.x), Math.min(y0, box.y), Math.max(x1, box.x + b.w + b.d), Math.max(y1, box.y + b.h + b.d)];
+}
+const fitK = () => {
+  const [x0, y0, x1, y1] = bounds();
+  return Math.max(0.005, Math.min((innerWidth - 2 * PAD.x) / (x1 - x0), (innerHeight - PAD.top - PAD.bottom) / (y1 - y0)));
+};
+const clampK = (k) => Math.min(Math.max(k, fitK() * 0.5), 2.5);
+function fit() {
+  const k = fitK(), [x0, y0, x1, y1] = bounds();
+  view = { k, ox: (innerWidth - (x1 - x0) * k) / 2 - x0 * k, oy: PAD.top + (innerHeight - PAD.top - PAD.bottom - (y1 - y0) * k) / 2 - y0 * k };
+}
+function resize() {
+  dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  if (decor) paintDecor();
+}
+addEventListener("resize", resize); resize(); fit();
+// Zoom mà giữ nguyên điểm (cx, cy) trên màn hình.
+function zoomAt(cx, cy, k) {
+  k = clampK(k);
+  const wx = (cx - view.ox) / view.k, wy = (cy - view.oy) / view.k;
+  view = { k, ox: cx - wx * k, oy: cy - wy * k };
+}
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, view.k * Math.exp(-e.deltaY * 0.002));
+}, { passive: false });
+const worldTransform = () => ctx.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.ox, dpr * view.oy);
+const toWorld = (e) => [(e.clientX - view.ox) / view.k, (e.clientY - view.oy) / view.k];
+const raise = (gs) => (order = [...order.filter((i) => !gs.has(s.pieces[i].g)), ...order.filter((i) => gs.has(s.pieces[i].g))]);
+
+// ---------- vẽ ----------
+const loupe = $("#loupe"), lctx = loupe.getContext("2d"), LOUPE = 180, LOUPE_ZOOM = 2.2;
+let mouse = null; // vị trí chuột trên màn hình, cho kính lúp
+
+let lastFrame = performance.now();
+function draw(now) {
+  requestAnimationFrame(draw);
+  const dt = now - lastFrame; lastFrame = now;
+  const decay = Math.exp(-dt / SMOOTH_MS);
+  for (const [i, l] of lag) {
+    l[0] *= decay; l[1] *= decay;
+    if (Math.abs(l[0]) + Math.abs(l[1]) < 0.3) lag.delete(i);
+  }
+  for (const p of players.values()) {
+    if (p.tx == null) continue;
+    p.x = p.tx + (p.x - p.tx) * decay; p.y = p.ty + (p.y - p.ty) * decay;
+  }
+
+  // nền sáng, đậm dần ra mép
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const [BW, BH] = dims(), cx = (view.ox + BW * view.k / 2) * dpr, cy = (view.oy + BH * view.k / 2) * dpr;
+  const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(cv.width, cv.height) * 0.75);
+  bg.addColorStop(0, pal.bg0); bg.addColorStop(1, pal.bg1);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (decor) ctx.drawImage(decor, 0, 0);
+  if (!s) return;
+  worldTransform();
+
+  // khung đích
+  const [fx, fy] = frameOrigin(s);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.12)"; ctx.shadowBlur = s.w * 0.15 * dpr * view.k;
+  ctx.fillStyle = pal.frame; ctx.fillRect(fx, fy, s.W, s.H);
+  ctx.restore();
+  if (tool.faint && img) { ctx.globalAlpha = 0.22; ctx.drawImage(img, fx, fy, s.W, s.H); ctx.globalAlpha = 1; }
+  ctx.lineWidth = Math.max(2, 1.5 / view.k); ctx.strokeStyle = pal["frame-line"]; ctx.strokeRect(fx, fy, s.W, s.H);
+
+  drawBox();
+  if (sprites) drawPieces(now);
+  else { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = pal.muted; ctx.font = "600 16px system-ui"; ctx.fillText("Đang chuẩn bị mảnh…", 24, innerHeight - 30); worldTransform(); }
+
+  // mảnh vừa ghép: viền vàng phát sáng, mờ dần trong 600ms
+  for (let j = flashes.length - 1; j >= 0; j--) {
+    const f = flashes[j], k = 1 - (now - f.t0) / 600;
+    if (k <= 0) { flashes.splice(j, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = k; ctx.shadowColor = "#ffc107"; ctx.shadowBlur = 25;
+    ctx.lineWidth = s.w * 0.05; ctx.strokeStyle = "#ffd54f";
+    for (const i of f.ids) atPiece(i, now, () => ctx.stroke());
+    ctx.restore();
+  }
+
+  for (let j = particles.length - 1; j >= 0; j--) {
+    const q = particles[j], k = 1 - (now - q.t0) / q.life;
+    if (k <= 0) { particles.splice(j, 1); continue; }
+    q.vy += q.gravity * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    ctx.globalAlpha = k; ctx.fillStyle = q.color;
+    ctx.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size);
+  }
+  ctx.globalAlpha = 1;
+
+  // con trỏ người chơi khác: vẽ theo pixel màn hình để luôn đọc được
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (marquee) {
+    const x = Math.min(marquee.sx, marquee.x), y = Math.min(marquee.sy, marquee.y), w = Math.abs(marquee.x - marquee.sx), h = Math.abs(marquee.y - marquee.sy);
+    ctx.fillStyle = "rgba(30,136,229,.12)"; ctx.fillRect(x, y, w, h);
+    ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = SEL_COLOR; ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+  }
+  ctx.font = "600 14px system-ui";
+  for (const [id, p] of players) {
+    if (id === me || p.x == null) continue;
+    const sx = view.ox + p.x * view.k, sy = view.oy + p.y * view.k;
+    ctx.fillStyle = color(id);
+    ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill();
+    ctx.fillText(p.name, sx + 9, sy - 9);
+  }
+
+  // kính lúp: phóng to vùng quanh chuột từ chính canvas vừa vẽ
+  loupe.hidden = !(tool.loupe && mouse);
+  if (!loupe.hidden) {
+    const size = LOUPE * dpr, src = size / LOUPE_ZOOM;
+    if (loupe.width !== size) loupe.width = loupe.height = size;
+    lctx.fillStyle = "#eee"; lctx.fillRect(0, 0, size, size);
+    lctx.drawImage(cv, mouse.x * dpr - src / 2, mouse.y * dpr - src / 2, src, src, 0, 0, size, size);
+    loupe.style.transform = `translate(${mouse.x + 20}px, ${Math.max(0, mouse.y - LOUPE - 20)}px)`;
+  }
+}
+requestAnimationFrame(draw);
+
+// ---------- chuột / cảm ứng / bàn phím ----------
+// Mảnh trên cùng dưới con trỏ.
+function hit(e) {
+  const [wx, wy] = toWorld(e), R = Math.max(s.w, s.h) * 0.75, now = performance.now();
+  const ids = drawOrder().flat();
+  worldTransform();
+  for (let j = ids.length - 1; j >= 0; j--) {
+    const P = pose(ids[j], now);
+    if (Math.abs(P.x - wx) > R || Math.abs(P.y - wy) > R) continue;
+    if (atPiece(ids[j], now, () => ctx.isPointInPath(e.clientX * dpr, e.clientY * dpr))) return ids[j];
+  }
+  return null;
+}
+
+// Thêm/bỏ cả nhóm của mảnh id khỏi lựa chọn.
+function toggleGroup(id) {
+  const g = s.pieces[id].g, on = !s.pieces.some((p, i) => p.g === g && selected.has(i));
+  s.pieces.forEach((p, i) => { if (p.g === g) on ? selected.add(i) : selected.delete(i); });
+}
+// Chọn mọi nhóm có tâm mảnh nằm trong khung quét (bỏ qua nhóm người khác đang cầm).
+function selectInMarquee() {
+  const [ax, ay] = toWorld({ clientX: Math.min(marquee.sx, marquee.x), clientY: Math.min(marquee.sy, marquee.y) });
+  const [bx, by] = toWorld({ clientX: Math.max(marquee.sx, marquee.x), clientY: Math.max(marquee.sy, marquee.y) });
+  if (!marquee.add) selected.clear();
+  const gs = new Set();
+  for (const p of s.pieces) if (!p.k && p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by && (!locks.has(p.g) || locks.get(p.g) === me)) gs.add(p.g);
+  s.pieces.forEach((p, i) => gs.has(p.g) && selected.add(i));
+}
+
+function rotateDragged() {
+  rotateGroup(s, drag.id);
+  startSpin(drag.id);
+  send({ type: "rotate", id: drag.id });
+  sfx.rotate();
+}
+
+const pointers = new Map(); // pointerId -> {x, y} của các ngón/chuột đang nhấn
+let pan = null, pinch = null;
+const mid = () => {
+  const [a, b] = [...pointers.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+};
+
+cv.onpointerdown = (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  cv.setPointerCapture(e.pointerId);
+  if (pointers.size === 2 && !drag) { // ngón thứ hai chạm: chuyển sang chụm để zoom
+    const m = mid();
+    pinch = { d0: m.d, k0: view.k, wx: (m.x - view.ox) / view.k, wy: (m.y - view.oy) / view.k };
+    pan = null;
+    return;
+  }
+  if (pointers.size > 1 || !s || drag) return;
+  const id = s.done ? null : hit(e);
+  if (id == null && tool.picture && !boxOut && inBox(toWorld(e))) { // cầm hộp ảnh mẫu
+    const [wx, wy] = toWorld(e);
+    boxDrag = { pid: e.pointerId, ox: wx - box.x, oy: wy - box.y, sx: e.clientX, sy: e.clientY, moved: false };
+    return;
+  }
+  if (id == null) {
+    if (tool.select || e.shiftKey) marquee = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, add: e.shiftKey };
+    else pan = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, ox: view.ox, oy: view.oy, moved: false };
+    return;
+  }
+  const p = s.pieces[id];
+  if (locks.has(p.g)) return; // người khác đang cầm
+  // Kéo mảnh đã chọn = kéo cả lựa chọn; kéo mảnh khác = chỉ nhóm của nó.
+  const gs = new Set([p.g]);
+  if (selected.has(id)) for (const i of selected) { const g = s.pieces[i].g; if (!locks.has(g)) gs.add(g); }
+  const ids = [id], seen = new Set([p.g]);
+  s.pieces.forEach((q, i) => { if (gs.has(q.g) && !seen.has(q.g)) { seen.add(q.g); ids.push(i); } });
+  const [x, y] = toWorld(e);
+  drag = { pid: e.pointerId, id, ids, gs, ox: x - p.x, oy: y - p.y, sx: e.clientX, sy: e.clientY, moved: false, shift: e.shiftKey };
+  for (const g of gs) locks.set(g, me);
+  raise(gs);
+  send({ type: "grab", ids });
+  sfx.pick();
+};
+
+cv.onpointermove = (e) => {
+  mouse = { x: e.clientX, y: e.clientY };
+  if (!s) return;
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) {
+    if (pointers.size < 2) return;
+    const m = mid(), k = clampK(pinch.k0 * m.d / pinch.d0);
+    view = { k, ox: m.x - pinch.wx * k, oy: m.y - pinch.wy * k };
+    return;
+  }
+  if (!pointers.size) cv.style.cursor = tool.picture && !boxOut && inBox(toWorld(e)) ? "pointer" : "";
+  if (boxDrag?.pid === e.pointerId) {
+    if (Math.hypot(e.clientX - boxDrag.sx, e.clientY - boxDrag.sy) > 4) boxDrag.moved = true;
+    if (boxDrag.moved) {
+      const [wx, wy] = toWorld(e);
+      box = { x: wx - boxDrag.ox, y: wy - boxDrag.oy };
+    }
+    return;
+  }
+  if (marquee?.pid === e.pointerId) { marquee.x = e.clientX; marquee.y = e.clientY; return; }
+  if (pan?.pid === e.pointerId) {
+    if (Math.hypot(e.clientX - pan.sx, e.clientY - pan.sy) > 4) pan.moved = true;
+    view.ox = pan.ox + e.clientX - pan.sx; view.oy = pan.oy + e.clientY - pan.sy;
+    return;
+  }
+  const [x, y] = toWorld(e);
+  if (drag?.pid === e.pointerId) {
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 5) drag.moved = true;
+    if (drag.moved) moveMany(s, drag.ids, x - drag.ox, y - drag.oy);
+    trayEl.classList.toggle("over", overTray(e));
+  }
+  const now = performance.now();
+  if (now - lastSent < 50) return; // ~20 tin/giây
+  lastSent = now;
+  send({ type: "cursor", x, y });
+  if (drag?.moved) send({ type: "move", ids: drag.ids, x: s.pieces[drag.id].x, y: s.pieces[drag.id].y });
+};
+cv.onpointerleave = () => { if (!drag) mouse = null; };
+
+cv.onpointerup = cv.onpointercancel = (e) => {
+  pointers.delete(e.pointerId);
+  if (pinch) { if (pointers.size < 2) pinch = null; return; }
+  if (boxDrag?.pid === e.pointerId) {
+    const moved = boxDrag.moved;
+    boxDrag = null;
+    if (moved) localStorage["jigsawBox:" + room] = JSON.stringify(box);
+    else if (e.type === "pointerup") onClicks(openCenter); // nhấp: ra giữa, nhấp đúp: xem ảnh
+    return;
+  }
+  if (marquee?.pid === e.pointerId) {
+    if (Math.hypot(marquee.x - marquee.sx, marquee.y - marquee.sy) > 4) selectInMarquee();
+    else if (!marquee.add) selected.clear(); // nhấp chỗ trống = bỏ chọn
+    marquee = null;
+    return;
+  }
+  if (pan?.pid === e.pointerId) {
+    if (!pan.moved && e.type === "pointerup") selected.clear(); // nhấp chỗ trống = bỏ chọn
+    pan = null;
+  }
+  if (drag?.pid !== e.pointerId) return;
+  if (!drag.moved && e.type === "pointerup") {
+    if (tool.select || drag.shift) toggleGroup(drag.id); // chế độ chọn: nhấp mảnh = thêm/bỏ nhóm
+    else if (drag.ids.length === 1) rotateDragged();    // nhấp/chạm không kéo = xoay
+  }
+  const p = s.pieces[drag.id];
+  trayEl.classList.remove("over");
+  send({ type: "drop", ids: drag.ids, x: p.x, y: p.y, tray: overTray(e) });
+  drag = null;
+};
+
+addEventListener("keydown", (e) => {
+  if (!drag || drag.ids.length > 1 || (e.key !== "r" && e.key !== "R" && e.key !== " ")) return;
+  e.preventDefault();
+  drag.moved = true; // đã xoay bằng phím thì thả ra không xoay thêm
+  rotateDragged();
+});
+updateHud();
+</script>
+</body>
+</html>
