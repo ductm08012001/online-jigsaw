@@ -1,0 +1,17 @@
+# Chạy: docker compose up -d --build   (xem log: docker compose logs -f)
+services:
+  game:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env # GITHUB_TOKEN, GITHUB_REPO… (xem .env.example); không có file thì bỏ qua
+        required: false
+    volumes:
+      - rooms:/app/rooms # tiến trình các phòng
+      - img:/app/img # ảnh người chơi tải lên (lần đầu Docker chép sẵn ảnh có trong image vào đây)
+    restart: unless-stopped
+    stop_grace_period: 10s
+volumes:
+  rooms:
+  img:

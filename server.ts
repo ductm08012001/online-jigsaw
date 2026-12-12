@@ -475,3 +475,9 @@ wss.on("connection", (ws: Client) => {
 });
 
 server.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+// docker stop / Ctrl+C: lưu ngay mọi phòng (bình thường 5 giây mới lưu một lần) rồi mới thoát.
+for (const sig of ["SIGTERM", "SIGINT"] as const)
+  process.on(sig, () => {
+    rooms.forEach(persist);
+    process.exit(0);
+  });

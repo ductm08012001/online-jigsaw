@@ -1,0 +1,7 @@
+.env
+.git
+node_modules
+rooms
+img/u-*
+.claude
+*.md
