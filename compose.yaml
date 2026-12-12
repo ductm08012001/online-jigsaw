@@ -3,7 +3,7 @@ services:
   game:
     build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:9999:3000" # cổng 9999 trên VPS, chỉ Nginx của aaPanel gọi tới được
     env_file:
       - path: .env # GITHUB_TOKEN, GITHUB_REPO… (xem .env.example); không có file thì bỏ qua
         required: false
