@@ -87,6 +87,12 @@ for (const [id] of PICTURES) for (const f of [`img/${id}.jpg`, `img/${id}-s.jpg`
   assert.ok(u.up === "u-0123456789ab" && u.title === "Mèo nhà mình", "phòng dùng ảnh tải lên");
 }
 
+{ // khung theo tỉ lệ ảnh: ảnh dọc thì khung dọc, mặc định vẫn ngang 16:10
+  const d = newGame(1000, 3, undefined, 0.56), h = newGame(1000);
+  assert.ok(Math.abs(d.W / d.H - 0.56) < 0.05 && d.pieces.length >= 950, "ảnh dọc: khung dọc, đủ mảnh");
+  assert.ok(Math.abs(h.W / h.H - 1.6) < 0.05, "không có tỉ lệ thì 16:10");
+}
+
 assert.ok(Math.abs(newGame(12).t0 - Date.now()) < 1000, "ván mới ghi lúc bắt đầu");
 
 { // xuất rồi nhập lại thì giữ nguyên ván; file sai hoặc bị sửa thì bị từ chối

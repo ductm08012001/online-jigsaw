@@ -108,22 +108,25 @@ export const frameOrigin = (s: State): Pt => [
 ];
 const tol = (s: State) => Math.max(s.w, s.h) * 0.25; // khoảng cách hút dính
 
-// Khoảng n mảnh, ảnh tỉ lệ ~16:10, mảnh vuông.
+// Khoảng n mảnh vuông, khung theo tỉ lệ ảnh ar = rộng/cao (ảnh ngang hay dọc đều được).
 // pic: chỉ số trong PICTURES; không có (hoặc sai) thì chọn ngẫu nhiên.
 // up: ảnh người chơi tải lên { id: "u-<12 hex>", title }; có thì dùng thay cho tranh trong bộ.
+export const pickPic = (pic?: number) =>
+  Number.isInteger(pic) && PICTURES[pic]
+    ? pic
+    : Math.floor(Math.random() * PICTURES.length);
 export function newGame(
   n = 1000,
   pic?: number,
   up?: { id: string; title: string },
+  ar = 1.6,
 ): State {
-  const cols = Math.max(2, Math.round(Math.sqrt(n * 1.6))),
+  ar = Math.min(4, Math.max(0.25, ar || 1.6)); // ảnh quá dài thì cắt bớt
+  const cols = Math.max(2, Math.round(Math.sqrt(n * ar))),
     rows = Math.max(2, Math.round(n / cols));
-  if (!(Number.isInteger(pic) && PICTURES[pic]))
-    pic = Math.floor(Math.random() * PICTURES.length);
-  return {
-    ...makeGame(cols, rows, Math.max(64, Math.round(1600 / cols)), pic, up),
-    n,
-  };
+  // khung vừa ~1600×1000 như trước, ảnh dọc thì mảnh nhỏ lại thay vì khung cao vọt
+  const unit = Math.max(64, Math.round(Math.min(1600 / cols, 1000 / rows)));
+  return { ...makeGame(cols, rows, unit, pickPic(pic), up), n };
 }
 
 export function makeGame(

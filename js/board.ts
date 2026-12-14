@@ -260,7 +260,8 @@ export function atPiece(i, now, fn) {
   ctx.restore();
   return r;
 }
-// Thứ tự vẽ theo nhóm: phần đã vào khung ở dưới cùng, nhóm vừa được cầm lên nằm trên cùng.
+// Thứ tự vẽ theo nhóm: nhóm vừa được cầm lên nằm trên cùng, nhưng mảnh lẻ luôn nằm trên mọi nhóm (không bị nhóm che mất).
+// Dùng chung cho vẽ và bấm chọn, nên mảnh lẻ cũng được bấm trúng trước.
 export function drawOrder() {
   const byG = new Map();
   for (const i of G.order) {
@@ -271,7 +272,8 @@ export function drawOrder() {
     arr.push(i);
     byG.set(g, arr);
   }
-  return [...byG.values()];
+  const all = [...byG.values()];
+  return [...all.filter((a) => a.length > 1), ...all.filter((a) => a.length === 1)];
 }
 
 // ---------- 3D: bóng đổ + vát cạnh (đã vẽ sẵn trong sprite) ----------

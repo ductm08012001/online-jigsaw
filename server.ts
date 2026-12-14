@@ -13,6 +13,8 @@ import {
   groupList,
   importState,
   newGame,
+  pickPic,
+  PICTURES,
   moveMany,
   rotateGroup,
   toTray,
@@ -188,6 +190,23 @@ type Room = {
   chat: { by: string; name: string; text: string; t: number }[]; // 30 tin gần nhất
 };
 const rooms = new Map<string, Room>();
+// Tỉ lệ rộng/cao của img/<name>.jpg, đọc từ marker SOF của JPEG. Không đọc được thì undefined (newGame dùng 16:10).
+function jpegAspect(name: string | number) {
+  try {
+    const b = fs.readFileSync(path.join(IMG, name + ".jpg"));
+    for (let i = 2; i + 9 < b.length; i += 2 + b.readUInt16BE(i + 2)) {
+      if (b[i] !== 0xff) return;
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+        return b.readUInt16BE(i + 7) / b.readUInt16BE(i + 5); // rộng / cao
+    }
+  } catch {}
+}
+// Ván mới khớp tỉ lệ ảnh: chọn tranh trước để biết đọc file nào.
+function freshGame(n: number, pic?: number, up?: { id: string; title: string }) {
+  pic = pickPic(pic);
+  return newGame(n, pic, up, jpegAspect(up ? up.id : PICTURES[pic][0]));
+}
 function getRoom(
   id: string,
   n?: number,
@@ -209,7 +228,7 @@ function getRoom(
         fs.renameSync(file, file + ".bad");
       }
     }
-    if (state?.v !== VERSION) state = newGame(n, pic, up); // phòng mới, hoặc file lưu từ bản cũ
+    if (state?.v !== VERSION) state = freshGame(n, pic, up); // phòng mới, hoặc file lưu từ bản cũ
     room = {
       id,
       state,
@@ -392,7 +411,7 @@ wss.on("connection", (ws: Client) => {
     }
     if (m.type === "reset") {
       if (!s.done) return;
-      room.state = newGame(
+      room.state = freshGame(
         s.n,
         undefined,
         s.up && { id: s.up, title: s.title },
